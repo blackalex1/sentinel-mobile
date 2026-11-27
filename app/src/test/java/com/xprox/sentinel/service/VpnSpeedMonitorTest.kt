@@ -52,8 +52,8 @@ class VpnSpeedMonitorTest {
 
         // On JVM, TrafficStats returns default/unsupported values (such as -1 or 0),
         // which falls back gracefully to 0 B/s speeds, proving exception-proof safety!
-        if (speedTextUpdated != null) {
-            assertTrue("Should report formatted speed values", speedTextUpdated!!.contains("B/s"))
+        speedTextUpdated?.let { reported ->
+            assertTrue("Should report formatted speed values", reported.contains("B/s"))
         }
     }
 }

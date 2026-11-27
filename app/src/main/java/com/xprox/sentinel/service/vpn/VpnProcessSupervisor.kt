@@ -9,11 +9,17 @@ object VpnProcessSupervisor {
 
     private const val TAG = "VpnProcessSupervisor"
 
+    /**
+     * Starts or restarts the native Xray core on the active TUN descriptor without asynchronously
+     * mutating parent STDIN (FD 0).
+     */
     fun startOrRestartCoreProcess(
         context: Context,
         configFile: File,
         activeRawFd: Int,
-        entryConfigFile: File? = null
+        entryConfigFile: File? = null,
+        tunFileDescriptor: java.io.FileDescriptor? = null,
+        keepAliveEntry: Boolean = false
     ): Boolean {
         if (!XrayProcessManager.isInstalled(context)) {
             Log.e(TAG, "Xray binary is not installed")
@@ -29,10 +35,32 @@ object VpnProcessSupervisor {
         }
 
         try {
-            XrayProcessManager.stopProcess()
-            XrayProcessManager.startProcess(context, configFile.absolutePath, activeRawFd, entryConfigFile?.absolutePath)
-            Log.i(TAG, "Native process started successfully with config: ${configFile.name} (entry: ${entryConfigFile?.name})")
-            return true
+            // Do not call stopProcess() here: its async cleanup races with reload, while
+            // startProcess() synchronously kills existing processes under XrayProcessManager's lock.
+            val started = if (keepAliveEntry && XrayProcessManager.isEntryProcessRunning()) {
+                Log.i(TAG, "Restarting MainCore only while keeping healthy DIRECT EntryCore alive")
+                XrayProcessManager.startMainProcess(
+                    context = context,
+                    configFilePath = configFile.absolutePath,
+                    tunFd = activeRawFd,
+                    tunFileDescriptor = tunFileDescriptor,
+                    keepEntryProcess = true
+                )
+            } else {
+                XrayProcessManager.startProcess(
+                    context = context,
+                    configFilePath = configFile.absolutePath,
+                    tunFd = activeRawFd,
+                    entryConfigFilePath = entryConfigFile?.absolutePath,
+                    tunFileDescriptor = tunFileDescriptor
+                )
+            }
+            if (started) {
+                Log.i(TAG, "Native process started successfully with config: ${configFile.name} (entry: ${entryConfigFile?.name})")
+            } else {
+                Log.w(TAG, "Native process did not start cleanly for config: ${configFile.name}")
+            }
+            return started
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start native process", e)
             return false

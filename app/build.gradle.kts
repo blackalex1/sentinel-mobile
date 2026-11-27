@@ -109,8 +109,10 @@ dependencies {
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
-  // Jetpack Security for EncryptedSharedPreferences
-  implementation("androidx.security:security-crypto:1.1.0")
+  // Jetpack DataStore (values encrypted via AndroidKeyStore AES-256-GCM AEAD)
+  implementation(libs.androidx.datastore.preferences)
+  // Temporary dependency for one-time migration from legacy EncryptedSharedPreferences; remove later.
+  implementation(libs.tink.android)
 
   // JNA for Native Go Sentinel-Core C-FFI (16 KB page-aligned in 5.16.0+)
   implementation("net.java.dev.jna:jna:5.16.0@aar")
@@ -121,4 +123,15 @@ dependencies {
 
   // Kotlinx Serialization JSON
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+}
+
+// Temporary build reminder so legacy EncryptedSharedPreferences migration isn't forgotten.
+tasks.named("preBuild").configure {
+  outputs.upToDateWhen { false }
+  doFirst {
+    logger.warn(
+      "WARNING [xprox]: Temporary LegacyEncryptedPrefsMigrator (tink-android) is active in persistence. " +
+        "Remove LegacyEncryptedPrefsMigrator and tink-android once users have migrated from EncryptedSharedPreferences."
+    )
+  }
 }

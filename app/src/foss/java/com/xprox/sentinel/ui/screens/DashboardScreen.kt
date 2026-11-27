@@ -1,5 +1,8 @@
 package com.xprox.sentinel.ui.screens
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.VpnService
 import android.widget.Toast
@@ -7,48 +10,77 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.*
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.*
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.xprox.sentinel.MainActivity
 import com.xprox.sentinel.config.XrayConfigManager
 import com.xprox.sentinel.config.XrayProfilePersistence
 import com.xprox.sentinel.config.parser.ProxyLinkParser
-import com.xprox.sentinel.service.VpnManagerService
-import com.xprox.sentinel.service.XrayProcessManager
-import com.xprox.sentinel.theme.*
-import com.xprox.sentinel.ui.components.*
 import com.xprox.sentinel.data.LanguageManager
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.MainActivity
-import com.xprox.sentinel.ui.screens.dashboard.*
-import com.xprox.sentinel.ui.components.chain.VpnChainCard
-import com.xprox.sentinel.ui.components.chain.ChainServerPickerDialog
+import com.xprox.sentinel.service.ThreatDetectionManager
+import com.xprox.sentinel.service.VpnManagerService
+import com.xprox.sentinel.service.XrayProcessManager
+import com.xprox.sentinel.theme.CardBorder
+import com.xprox.sentinel.theme.DarkBg
+import com.xprox.sentinel.theme.DarkCard
+import com.xprox.sentinel.theme.TextGray
+import com.xprox.sentinel.ui.components.DashboardRadarButton
+import com.xprox.sentinel.ui.components.ServerProfileDialog
+import com.xprox.sentinel.ui.screens.dashboard.ActiveProfileBox
+import com.xprox.sentinel.ui.screens.dashboard.DashboardVpnChainSection
+import com.xprox.sentinel.ui.screens.dashboard.DisconnectConfirmDialog
+import com.xprox.sentinel.ui.screens.dashboard.DownloadRequiredDialog
+import com.xprox.sentinel.ui.screens.dashboard.ManualConnectionsBlock
+import com.xprox.sentinel.ui.screens.dashboard.ProfileActionsHeader
+import com.xprox.sentinel.ui.screens.dashboard.SentinelBrandHeader
+import com.xprox.sentinel.ui.screens.dashboard.applyImportedProfiles
+import com.xprox.sentinel.ui.screens.dashboard.createAndSelectDirectProfile
+import com.xprox.sentinel.ui.screens.dashboard.emptyDefaultProfile
+import com.xprox.sentinel.ui.screens.dashboard.measureProfileTcpPingAsync
+import com.xprox.sentinel.ui.screens.dashboard.reloadVpnConfigIfRunning
+import com.xprox.sentinel.ui.screens.dashboard.resolveActiveOrFallbackProfile
+import com.xprox.sentinel.ui.screens.dashboard.saveEditedProfileAndSync
+import com.xprox.sentinel.ui.screens.dashboard.startVpnService
+import com.xprox.sentinel.ui.screens.dashboard.stopVpnService
 
 @Composable
 fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
     val context = LocalContext.current
-    val sysClipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+    val sysClipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     val isRunning by VpnManagerService.isRunningFlow.collectAsState()
+    val connectionStatus by VpnManagerService.connectionStatusFlow.collectAsState()
     val activePort by VpnManagerService.activePortFlow.collectAsState()
-    // Server Profiles list & Active selection state
+
     var profiles by remember { mutableStateOf<List<XrayConfigManager.ServerProfile>>(emptyList()) }
     var activeProfile by remember { mutableStateOf(VpnManagerService.selectedProfile) }
     var profilePings by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
@@ -77,52 +109,37 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Observe database changes and update the state reactively
     LaunchedEffect(Unit) {
         XrayProfilePersistence.updatesFlow.collect {
-            val loadedProfiles = XrayProfilePersistence.loadProfiles(context)
-            profiles = loadedProfiles
+            profiles = XrayProfilePersistence.loadProfiles(context)
             isChainEnabled = XrayProfilePersistence.loadChainEnabled(context)
             chainProfiles = XrayProfilePersistence.resolveChainProfiles(context)
-            
+
             val selected = XrayProfilePersistence.resolveActiveProfile(context)
             if (selected != null) {
                 if (activeProfile.id != selected.id || activeProfile.name != selected.name || activeProfile.address != selected.address) {
                     activeProfile = selected
                     VpnManagerService.selectedProfile = selected
                 }
-            } else {
-                val empty = XrayConfigManager.ServerProfile(
-                    name = "My Connection",
-                    address = "",
-                    port = 443,
-                    uuid = "",
-                    type = "VLESS",
-                    security = "none",
-                    path = ""
-                )
-                if (activeProfile.address.isNotEmpty()) {
-                    activeProfile = empty
-                    VpnManagerService.selectedProfile = empty
-                }
+            } else if (activeProfile.address.isNotEmpty()) {
+                val empty = emptyDefaultProfile()
+                activeProfile = empty
+                VpnManagerService.selectedProfile = empty
             }
         }
     }
 
-    // Auto-refresh and update ping/IP on app resume (ON_RESUME)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val loadedProfiles = XrayProfilePersistence.loadProfiles(context)
-                profiles = loadedProfiles
+                profiles = XrayProfilePersistence.loadProfiles(context)
                 isChainEnabled = XrayProfilePersistence.loadChainEnabled(context)
                 chainProfiles = XrayProfilePersistence.resolveChainProfiles(context)
-                
+
                 val selected = XrayProfilePersistence.resolveActiveProfile(context)
                 if (selected != null) {
                     activeProfile = selected
                     VpnManagerService.selectedProfile = selected
-                    
                     VpnManagerService.measureProfilePing(selected)
                     VpnManagerService.fetchPublicIp(socksPort = if (isRunning) activePort else 0)
                 } else {
@@ -131,68 +148,40 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Keep service reference updated when active profile state changes
     var isFirstLoad by remember { mutableStateOf(true) }
     LaunchedEffect(activeProfile) {
         if (isFirstLoad) {
             isFirstLoad = false
         } else {
-            if (isRunning) {
-                val reloadIntent = android.content.Intent(context, VpnManagerService::class.java).apply {
-                    action = VpnManagerService.ACTION_RELOAD_CONFIG
-                    putExtra("EXTRA_PROFILE_ID", activeProfile.id)
-                }
-                context.startService(reloadIntent)
-            }
+            reloadVpnConfigIfRunning(context, isRunning, activeProfile.id)
         }
     }
 
-    // VPN Request Launcher
     val vpnPrepareLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
+        if (result.resultCode == Activity.RESULT_OK) {
             startVpnService(context)
         }
     }
 
-    // Edit/Add dialog implementation
     if (showEditDialog) {
         ServerProfileDialog(
             profile = editingProfile,
             onDismiss = { showEditDialog = false },
             onConfirm = { profile ->
-                val updatedList = profiles.toMutableList()
-                val existingIndex = updatedList.indexOfFirst { it.id == profile.id }
-                if (existingIndex != -1) {
-                    updatedList[existingIndex] = profile
-                } else {
-                    updatedList.add(profile)
-                }
-                
-                profiles = updatedList
-                XrayProfilePersistence.saveProfiles(context, updatedList)
-
-                if (!XrayProfilePersistence.isInitialProxySyncDone(context)) {
-                    val hasRealProxy = updatedList.any { it.type.uppercase() != "DIRECT" && it.address.isNotEmpty() }
-                    if (hasRealProxy) {
-                        XrayProfilePersistence.saveInitialProxySyncDone(context, true)
-                        XrayProfilePersistence.saveLanSharingSocks(context, true)
-                        XrayProfilePersistence.saveLanSharingHttp(context, true)
-                    }
-                }
-                
-                // Select this profile if editing active, or if it is the first imported profile
-                if (editingProfile?.id == activeProfile.id || editingProfile == null && updatedList.size == 1) {
-                    activeProfile = profile
-                    XrayProfilePersistence.setSelectedProfileId(context, profile.id)
-                }
-                
+                val (updated, nextActive) = saveEditedProfileAndSync(
+                    context = context,
+                    profiles = profiles,
+                    activeProfile = activeProfile,
+                    editingProfile = editingProfile,
+                    savedProfile = profile
+                )
+                profiles = updated
+                activeProfile = nextActive
                 showEditDialog = false
             }
         )
@@ -219,29 +208,15 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
     }
 
     val pingProfile: (XrayConfigManager.ServerProfile) -> Unit = { profile ->
-        if (profile.address.isNotEmpty()) {
-            pingingProfiles = pingingProfiles + (profile.id to true)
-            coroutineScope.launch {
-                val ipToPing = try {
-                    java.net.InetAddress.getByName(profile.address).hostAddress
-                } catch (e: Exception) {
-                    profile.address
-                }
-                val measuredPing = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    try {
-                        val startTime = System.currentTimeMillis()
-                        val socket = java.net.Socket()
-                        socket.connect(java.net.InetSocketAddress(ipToPing, profile.port), 2000)
-                        socket.close()
-                        (System.currentTimeMillis() - startTime).toInt()
-                    } catch (e: Exception) {
-                        -1
-                    }
-                }
-                profilePings = profilePings + (profile.id to if (measuredPing >= 0) measuredPing else null)
+        measureProfileTcpPingAsync(
+            profile = profile,
+            coroutineScope = coroutineScope,
+            onStart = { pingingProfiles = pingingProfiles + (profile.id to true) },
+            onComplete = { measured ->
+                profilePings = profilePings + (profile.id to measured)
                 pingingProfiles = pingingProfiles + (profile.id to false)
             }
-        }
+        )
     }
 
     Column(
@@ -253,63 +228,15 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // App Brand Capsule Header
-        Surface(
-            color = Color(0x0CFFFFFF),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, Color(0x18FFFFFF)),
-            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                // Live Security Status Beacon Dot
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(if (isRunning) SecureGreen else CyberCyan, CircleShape)
-                )
-                Spacer(modifier = Modifier.width(9.dp))
+        SentinelBrandHeader(isRunning = isRunning)
 
-                // Brand Title
-                Text(
-                    text = "SENTINEL",
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = TextWhite,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 2.4.sp
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-
-                // Accent Sub-badge Pill
-                Surface(
-                    color = ElectricViolet.copy(alpha = 0.18f),
-                    shape = RoundedCornerShape(5.dp),
-                    border = BorderStroke(0.8.dp, ElectricViolet.copy(alpha = 0.45f))
-                ) {
-                    Text(
-                        text = "MOBILE",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Black,
-                        color = ElectricViolet,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.2.sp,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-        }
-
-        // Radar Activation Node
         DashboardRadarButton(
             isRunning = isRunning,
+            connectionStatus = connectionStatus,
             pingMs = pingMs,
             publicIp = publicIp,
             speedText = connectionSpeed,
-            hasProfile = activeProfile.address.isNotEmpty() || activeProfile.type.uppercase() == "DIRECT",
+            hasProfile = activeProfile.address.isNotEmpty() || activeProfile.type.uppercase() == "DIRECT" || (isChainEnabled && chainProfiles.size >= 2),
             onPingClick = {
                 if (activeProfile.type.uppercase() != "DIRECT" && activeProfile.address.isNotEmpty()) {
                     VpnManagerService.measureProfilePing(activeProfile)
@@ -319,68 +246,33 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                 }
             },
             onClick = {
-                // Check if a valid profile is configured
+                if (connectionStatus.phase.isConnecting) {
+                    stopVpnService(context)
+                    return@DashboardRadarButton
+                }
                 val isDirect = activeProfile.type.uppercase() == "DIRECT"
-                if (!isDirect && (activeProfile.address.isEmpty() || activeProfile.uuid.isEmpty())) {
+                val hasValidChain = isChainEnabled && chainProfiles.size >= 2
+                if (!isDirect && !hasValidChain && (activeProfile.address.isEmpty() || activeProfile.uuid.isEmpty())) {
                     Toast.makeText(context, LanguageManager.getString("configure_profile_toast"), Toast.LENGTH_LONG).show()
                     return@DashboardRadarButton
                 }
-
-                // Check if Xray-core is installed, if not, show download prompt
                 if (!XrayProcessManager.isInstalled(context)) {
                     showDownloadDialog = true
                     return@DashboardRadarButton
                 }
-
                 if (isRunning) {
-                    val isCapturing = com.xprox.sentinel.service.ThreatDetectionManager.isAnyAppCapturingPcap()
-                    if (isCapturing) {
+                    if (ThreatDetectionManager.isAnyAppCapturingPcap()) {
                         showDisconnectConfirmDialog = true
                     } else {
                         stopVpnService(context)
                     }
                 } else {
                     val intent = VpnService.prepare(context)
-                    if (intent != null) {
-                        vpnPrepareLauncher.launch(intent)
-                    } else {
-                        startVpnService(context)
-                    }
+                    if (intent != null) vpnPrepareLauncher.launch(intent) else startVpnService(context)
                 }
             }
         )
 
-        val subNamesMap = remember(profiles) { emptyMap<String, String>() }
-
-        if (showChainServerPicker) {
-            ChainServerPickerDialog(
-                title = if (chainPickingIndex == null) "ДОБАВИТЬ УЗЕЛ В ЦЕПОЧКУ" else "СМЕНИТЬ УЗЕЛ ${(chainPickingIndex ?: 0) + 1}",
-                profiles = profiles,
-                subscriptionNames = subNamesMap,
-                onDismiss = { showChainServerPicker = false },
-                onSelectProfile = { selected ->
-                    val list = chainProfiles.toMutableList()
-                    val idx = chainPickingIndex
-                    if (idx != null && idx in list.indices) {
-                        list[idx] = selected
-                    } else {
-                        list.add(selected)
-                    }
-                    chainProfiles = list
-                    XrayProfilePersistence.saveChainProfileIds(context, list.map { it.id })
-                    showChainServerPicker = false
-
-                    if (isRunning && isChainEnabled) {
-                        val reloadIntent = android.content.Intent(context, VpnManagerService::class.java).apply {
-                            action = VpnManagerService.ACTION_RELOAD_CONFIG
-                        }
-                        context.startService(reloadIntent)
-                    }
-                }
-            )
-        }
-
-        // Display Active Profile Warning/Info
         ActiveProfileBox(
             activeProfile = activeProfile,
             isRunning = isRunning,
@@ -388,86 +280,21 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
             chainProfiles = chainProfiles
         )
 
-        // VPN Chaining / Multi-hop Module Card
-        VpnChainCard(
+        DashboardVpnChainSection(
+            context = context,
+            profiles = profiles,
+            subNamesMap = emptyMap(),
+            isRunning = isRunning,
             isChainEnabled = isChainEnabled,
             chainProfiles = chainProfiles,
-            subscriptionNames = subNamesMap,
-            onToggleChain = { enabled ->
-                isChainEnabled = enabled
-                XrayProfilePersistence.saveChainEnabled(context, enabled)
-                if (enabled && chainProfiles.size < 2) {
-                    val validProxies = profiles.filter { it.type.uppercase() != "DIRECT" && it.address.isNotEmpty() }
-                    if (validProxies.size >= 2) {
-                        val initial = listOf(validProxies[0], validProxies[1])
-                        chainProfiles = initial
-                        XrayProfilePersistence.saveChainProfileIds(context, initial.map { it.id })
-                    }
-                }
-                if (isRunning) {
-                    val reloadIntent = android.content.Intent(context, VpnManagerService::class.java).apply {
-                        action = VpnManagerService.ACTION_RELOAD_CONFIG
-                    }
-                    context.startService(reloadIntent)
-                }
-            },
-            onAddNodeClick = {
-                chainPickingIndex = null
-                showChainServerPicker = true
-            },
-            onChangeNodeClick = { idx ->
-                chainPickingIndex = idx
-                showChainServerPicker = true
-            },
-            onMoveUp = { idx ->
-                if (idx > 0 && idx < chainProfiles.size) {
-                    val list = chainProfiles.toMutableList()
-                    val temp = list[idx]
-                    list[idx] = list[idx - 1]
-                    list[idx - 1] = temp
-                    chainProfiles = list
-                    XrayProfilePersistence.saveChainProfileIds(context, list.map { it.id })
-                    if (isRunning && isChainEnabled) {
-                        val reloadIntent = android.content.Intent(context, VpnManagerService::class.java).apply {
-                            action = VpnManagerService.ACTION_RELOAD_CONFIG
-                        }
-                        context.startService(reloadIntent)
-                    }
-                }
-            },
-            onMoveDown = { idx ->
-                if (idx >= 0 && idx < chainProfiles.size - 1) {
-                    val list = chainProfiles.toMutableList()
-                    val temp = list[idx]
-                    list[idx] = list[idx + 1]
-                    list[idx + 1] = temp
-                    chainProfiles = list
-                    XrayProfilePersistence.saveChainProfileIds(context, list.map { it.id })
-                    if (isRunning && isChainEnabled) {
-                        val reloadIntent = android.content.Intent(context, VpnManagerService::class.java).apply {
-                            action = VpnManagerService.ACTION_RELOAD_CONFIG
-                        }
-                        context.startService(reloadIntent)
-                    }
-                }
-            },
-            onDeleteNode = { idx ->
-                if (chainProfiles.size > 2 && idx in chainProfiles.indices) {
-                    val list = chainProfiles.toMutableList()
-                    list.removeAt(idx)
-                    chainProfiles = list
-                    XrayProfilePersistence.saveChainProfileIds(context, list.map { it.id })
-                    if (isRunning && isChainEnabled) {
-                        val reloadIntent = android.content.Intent(context, VpnManagerService::class.java).apply {
-                            action = VpnManagerService.ACTION_RELOAD_CONFIG
-                        }
-                        context.startService(reloadIntent)
-                    }
-                }
-            }
+            showChainServerPicker = showChainServerPicker,
+            chainPickingIndex = chainPickingIndex,
+            onChainEnabledChanged = { isChainEnabled = it },
+            onChainProfilesChanged = { chainProfiles = it },
+            onShowPickerChanged = { showChainServerPicker = it },
+            onPickingIndexChanged = { chainPickingIndex = it }
         )
 
-        // Connection Profiles Section
         Column(modifier = Modifier.fillMaxWidth()) {
             ProfileActionsHeader(
                 onImportClipboard = {
@@ -478,44 +305,10 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                     if (clipText.isNullOrEmpty()) {
                         Toast.makeText(context, LanguageManager.getString("clipboard_empty"), Toast.LENGTH_SHORT).show()
                     } else {
-                        val imported = mutableListOf<XrayConfigManager.ServerProfile>()
-                        // Split by newlines and parse as raw URLs only
                         val lines = clipText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
-                        for (line in lines) {
-                            val parsed = ProxyLinkParser.parse(line)
-                            if (parsed != null) {
-                                imported.add(parsed)
-                            }
-                        }
-                        
-                        if (imported.isNotEmpty()) {
-                            val updatedList = profiles.toMutableList()
-                            updatedList.addAll(imported)
-                            profiles = updatedList
-                            XrayProfilePersistence.saveProfiles(context, updatedList)
-
-                            if (!XrayProfilePersistence.isInitialProxySyncDone(context)) {
-                                val hasRealProxy = updatedList.any { it.type.uppercase() != "DIRECT" && it.address.isNotEmpty() }
-                                if (hasRealProxy) {
-                                    XrayProfilePersistence.saveInitialProxySyncDone(context, true)
-                                    XrayProfilePersistence.saveLanSharingSocks(context, true)
-                                    XrayProfilePersistence.saveLanSharingHttp(context, true)
-                                }
-                            }
-                            
-                            // Automatically set the last imported profile as active
-                            val lastImported = imported.last()
-                            activeProfile = lastImported
-                            XrayProfilePersistence.setSelectedProfileId(context, lastImported.id)
-                            
-                            val addedMsg = if (LanguageManager.currentLanguage.value.code == "ru") {
-                                "Добавлено соединений: ${imported.size}"
-                            } else {
-                                "Added ${imported.size} profile(s)"
-                            }
-                            Toast.makeText(context, addedMsg, Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, LanguageManager.getString("invalid_link"), Toast.LENGTH_LONG).show()
+                        applyImportedProfiles(context, profiles, lines)?.let { (u, a) ->
+                            profiles = u
+                            activeProfile = a
                         }
                     }
                 },
@@ -524,32 +317,16 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                     showEditDialog = true
                 },
                 onAddDirectProfile = {
-                    val directProfile = XrayConfigManager.ServerProfile(
-                        id = java.util.UUID.randomUUID().toString(),
-                        name = if (isRu) "Анализ трафика" else "Traffic Analysis",
-                        address = "",
-                        port = 0,
-                        type = "DIRECT",
-                        uuid = "",
-                        security = "none"
-                    )
-                    val updatedList = profiles.toMutableList()
-                    updatedList.add(directProfile)
-                    profiles = updatedList
-                    XrayProfilePersistence.saveProfiles(context, updatedList)
+                    val directName = if (isRu) "Анализ трафика" else "Traffic Analysis"
+                    val (updated, directProfile) = createAndSelectDirectProfile(context, profiles, directName)
+                    profiles = updated
                     activeProfile = directProfile
-                    XrayProfilePersistence.setSelectedProfileId(context, directProfile.id)
-                    Toast.makeText(
-                        context,
-                        if (isRu) "Создан профиль анализа трафика" else "Created direct traffic analysis profile",
-                        Toast.LENGTH_SHORT
-                    ).show()
                 },
                 onFeedClick = {},
                 showFeed = false,
                 showAddDirect = !profiles.any { it.type.uppercase() == "DIRECT" }
             )
-            
+
             Spacer(modifier = Modifier.height(8.dp))
 
             if (profiles.isEmpty()) {
@@ -566,7 +343,7 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                             text = string("no_profile_warning"),
                             fontSize = 11.sp,
                             color = TextGray,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -584,13 +361,8 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                             VpnManagerService.selectedProfile = profile
                             XrayProfilePersistence.setSelectedProfileId(context, profile.id)
                             VpnManagerService.measureProfilePing(profile)
-                            
-                            if (isRunning && previousId != profile.id) {
-                                val reloadIntent = android.content.Intent(context, VpnManagerService::class.java).apply {
-                                    action = VpnManagerService.ACTION_RELOAD_CONFIG
-                                    putExtra("EXTRA_PROFILE_ID", profile.id)
-                                }
-                                context.startService(reloadIntent)
+                            if (previousId != profile.id) {
+                                reloadVpnConfigIfRunning(context, isRunning, profile.id)
                             }
                         },
                         onEdit = { profile ->
@@ -601,26 +373,8 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                             val updatedList = profiles.filter { it.id != profile.id }
                             profiles = updatedList
                             XrayProfilePersistence.saveProfiles(context, updatedList)
-                            
-                            val isSelected = profile.id == activeProfile.id
-                            if (isSelected) {
-                                if (updatedList.isNotEmpty()) {
-                                    val fallback = updatedList.first()
-                                    activeProfile = fallback
-                                    XrayProfilePersistence.setSelectedProfileId(context, fallback.id)
-                                } else {
-                                    val empty = XrayConfigManager.ServerProfile(
-                                        name = "My Connection",
-                                        address = "",
-                                        port = 443,
-                                        uuid = "",
-                                        type = "VLESS",
-                                        security = "none",
-                                        path = ""
-                                    )
-                                    activeProfile = empty
-                                    XrayProfilePersistence.setSelectedProfileId(context, null)
-                                }
+                            if (profile.id == activeProfile.id) {
+                                activeProfile = resolveActiveOrFallbackProfile(context, updatedList)
                             }
                             Toast.makeText(context, "Profile deleted.", Toast.LENGTH_SHORT).show()
                         },
@@ -631,11 +385,7 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                             )
                             val updatedList = profiles.toMutableList()
                             val index = updatedList.indexOfFirst { it.id == profile.id }
-                            if (index != -1) {
-                                updatedList.add(index + 1, cloned)
-                            } else {
-                                updatedList.add(cloned)
-                            }
+                            if (index != -1) updatedList.add(index + 1, cloned) else updatedList.add(cloned)
                             profiles = updatedList
                             XrayProfilePersistence.saveProfiles(context, updatedList)
                             Toast.makeText(context, "Соединение клонировано: ${cloned.name}", Toast.LENGTH_SHORT).show()
@@ -645,8 +395,7 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                                 Toast.makeText(context, LanguageManager.getString("direct_export_error"), Toast.LENGTH_SHORT).show()
                             } else {
                                 val link = ProxyLinkParser.export(profile)
-                                val clipData = android.content.ClipData.newPlainText("Proxy Link", link)
-                                sysClipboard?.setPrimaryClip(clipData)
+                                sysClipboard?.setPrimaryClip(ClipData.newPlainText("Proxy Link", link))
                                 val protocol = profile.type.uppercase()
                                 Toast.makeText(
                                     context,
@@ -655,27 +404,11 @@ fun DashboardScreen(onNavigateToSettings: () -> Unit = {}) {
                                 ).show()
                             }
                         },
-                        onPing = { profile -> pingProfile(profile) },
+                        onPing = pingProfile,
                         onPingAll = { profiles.forEach { pingProfile(it) } }
                     )
                 }
             }
         }
     }
-}
-
-private fun startVpnService(context: Context) {
-    val intent = android.content.Intent(context, VpnManagerService::class.java)
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-        context.startForegroundService(intent)
-    } else {
-        context.startService(intent)
-    }
-}
-
-private fun stopVpnService(context: Context) {
-    val intent = android.content.Intent(context, VpnManagerService::class.java).apply {
-        action = VpnManagerService.ACTION_DISCONNECT
-    }
-    context.startService(intent)
 }

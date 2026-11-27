@@ -64,7 +64,7 @@ class TetheringScannerTest {
     fun testGetActiveTetheringIpsExecutesSuccessfully() {
         // Verify that calling getActiveTetheringIps completes without throwing exceptions on local JVM
         val ips = TetheringScanner.getActiveTetheringIps()
-        // The JVM environment may return an empty list or local adapter IPs; just verify it compiles and runs fine
-        assertTrue("Should return a valid List object", ips is List<String>)
+        // The JVM environment may return an empty list or local adapter IPs; verify entries are valid if present
+        assertTrue("Returned adapter IPs should be non-blank", ips.all { it.isNotBlank() })
     }
 }

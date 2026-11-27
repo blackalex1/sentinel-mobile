@@ -3,12 +3,14 @@ package com.xprox.sentinel.core.models
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 val SentinelJson = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
     isLenient = true
+    coerceInputValues = true
     prettyPrint = false
 }
 
@@ -59,6 +61,9 @@ data class CoreServerProfile(
     @SerialName("serviceName") val serviceName: String = "",
     @SerialName("headers") val headers: Map<String, String> = emptyMap(),
     @SerialName("cipher") val cipher: String = "",
+    @SerialName("headerType") val headerType: String = "",
+    @SerialName("xhttpMode") val xhttpMode: String = "",
+    @SerialName("multiMode") val multiMode: Boolean = false,
     @SerialName("shadowTlsVersion") val shadowTlsVersion: Int = 0,
     @SerialName("shadowTlsPassword") val shadowTlsPassword: String = "",
     @SerialName("shadowTlsSni") val shadowTlsSni: String = "",
@@ -324,4 +329,77 @@ data class BlockedAppsResult(
     @SerialName("blocked_destinations") val blockedDestinations: List<String> = emptyList(),
     @SerialName("blocked_ports") val blockedPorts: List<Int> = emptyList()
 )
+
+@Serializable
+data class SchemaSelectOption(
+    @SerialName("value") val value: String = "",
+    @SerialName("label") val label: String = "",
+    @SerialName("description") val description: String = "",
+    @SerialName("supportedEngines") val supportedEngines: List<String> = emptyList(),
+    @SerialName("showIf") val showIf: Map<String, JsonElement> = emptyMap()
+)
+
+@Serializable
+data class SchemaFormField(
+    @SerialName("id") val id: String = "",
+    @SerialName("targetField") val targetField: String = "",
+    @SerialName("type") val type: String = "text",
+    @SerialName("label") val label: String = "",
+    @SerialName("placeholder") val placeholder: String = "",
+    @SerialName("helpText") val helpText: String = "",
+    @SerialName("default") val defaultValue: JsonElement? = null,
+    @SerialName("options") val options: List<SchemaSelectOption> = emptyList(),
+    @SerialName("gridColumn") val gridColumn: String = "col-12",
+    @SerialName("supportedEngines") val supportedEngines: List<String> = emptyList(),
+    @SerialName("showIf") val showIf: Map<String, JsonElement> = emptyMap()
+)
+
+@Serializable
+data class SchemaFieldGroup(
+    @SerialName("id") val id: String = "",
+    @SerialName("title") val title: String = "",
+    @SerialName("description") val description: String = "",
+    @SerialName("supportedEngines") val supportedEngines: List<String> = emptyList(),
+    @SerialName("showIf") val showIf: Map<String, JsonElement> = emptyMap(),
+    @SerialName("fields") val fields: List<SchemaFormField> = emptyList()
+)
+
+@Serializable
+data class SchemaTabDefinition(
+    @SerialName("id") val id: String = "",
+    @SerialName("title") val title: String = "",
+    @SerialName("icon") val icon: String = "",
+    @SerialName("supportedEngines") val supportedEngines: List<String> = emptyList(),
+    @SerialName("showIf") val showIf: Map<String, JsonElement> = emptyMap(),
+    @SerialName("groups") val groups: List<SchemaFieldGroup> = emptyList()
+)
+
+@Serializable
+data class ProtocolCapability(
+    @SerialName("protocol") val protocol: String = "",
+    @SerialName("displayName") val displayName: String = "",
+    @SerialName("description") val description: String = "",
+    @SerialName("defaultPort") val defaultPort: Int = 443,
+    @SerialName("defaultTransport") val defaultTransport: String = "",
+    @SerialName("defaultSecurity") val defaultSecurity: String = "",
+    @SerialName("supportedEngines") val supportedEngines: List<String> = emptyList(),
+    @SerialName("supportedTransports") val supportedTransports: List<String> = emptyList(),
+    @SerialName("engineTransports") val engineTransports: Map<String, List<String>> = emptyMap(),
+    @SerialName("supportedSecurity") val supportedSecurity: List<String> = emptyList(),
+    @SerialName("engineSecurity") val engineSecurity: Map<String, List<String>> = emptyMap(),
+    @SerialName("engineFingerprints") val engineFingerprints: Map<String, List<String>> = emptyMap(),
+    @SerialName("supportedFlows") val supportedFlows: Map<String, List<String>> = emptyMap(),
+    @SerialName("supportedCiphers") val supportedCiphers: List<String> = emptyList(),
+    @SerialName("features") val features: List<String> = emptyList(),
+    @SerialName("tabs") val tabs: List<String> = emptyList(),
+    @SerialName("tabDefinitions") val tabDefinitions: List<SchemaTabDefinition> = emptyList()
+)
+
+@Serializable
+data class ConfigurationSchema(
+    @SerialName("language") val language: String = "ru",
+    @SerialName("protocols") val protocols: Map<String, ProtocolCapability> = emptyMap(),
+    @SerialName("outboundProtocols") val outboundProtocols: Map<String, ProtocolCapability> = emptyMap()
+)
+
 

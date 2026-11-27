@@ -90,10 +90,16 @@ object LanguageManager {
         "connected" to mapOf(Language.RU to "ПОДКЛЮЧЕНО", Language.EN to "CONNECTED"),
         "disconnected" to mapOf(Language.RU to "ОТКЛЮЧЕНО", Language.EN to "DISCONNECTED"),
         "connecting" to mapOf(Language.RU to "ПОДКЛЮЧЕНИЕ...", Language.EN to "CONNECTING..."),
+        "connecting_preparing" to mapOf(Language.RU to "ПОДГОТОВКА...", Language.EN to "PREPARING..."),
+        "stage_verifying_entry" to mapOf(Language.RU to "ЭТАП 1/2: ПРОВЕРКА ВХОДА", Language.EN to "STAGE 1/2: VERIFYING ENTRY"),
+        "stage_starting_exit" to mapOf(Language.RU to "ЭТАП 2/2: ЗАПУСК ВЫХОДА", Language.EN to "STAGE 2/2: STARTING EXIT"),
+        "connection_failed" to mapOf(Language.RU to "СБОЙ ПОДКЛЮЧЕНИЯ", Language.EN to "CONNECTION FAILED"),
         
         // Split Tunneling Mode Selectors
         "bypass_mode" to mapOf(Language.RU to "Режим обхода", Language.EN to "Bypass Mode"),
         "selection_mode" to mapOf(Language.RU to "Режим выбора", Language.EN to "Selection Mode"),
+        "all_apps_proxy" to mapOf(Language.RU to "Все в Proxy", Language.EN to "All to Proxy"),
+        "all_apps_direct" to mapOf(Language.RU to "Все в Direct", Language.EN to "All to Direct"),
         "search_apps" to mapOf(Language.RU to "Поиск приложений...", Language.EN to "Search applications..."),
         "nothing_found" to mapOf(Language.RU to "Ничего не найдено", Language.EN to "Nothing found"),
         

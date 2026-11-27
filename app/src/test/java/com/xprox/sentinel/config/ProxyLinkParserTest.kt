@@ -2,6 +2,7 @@ package com.xprox.sentinel.config
 
 import com.xprox.sentinel.config.parser.ProxyLinkParser
 import com.xprox.sentinel.core.SentinelCore
+import com.xprox.sentinel.core.toCoreProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -191,5 +192,26 @@ class ProxyLinkParserTest {
 
         val exported = ProxyLinkParser.export(profile)
         assertTrue("Exported URI must be formatted with RFC 3986 brackets", exported.contains("@[2001:db8:1000::1]:443"))
+    }
+
+    @Test
+    fun testHysteria2UserPassSalamanderPortHoppingPreservation() {
+        val link = "hysteria2://my_user:my_pass_123@hy2.example.com:8443?sni=cdn.example.com&pinSHA256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&insecure=1&up=500&down=1000&obfs=salamander&obfs-password=salamander_pw&mport=8443-20443#TestFullHy2"
+        val profile = ProxyLinkParser.parse(link)
+        assertNotNull("Sentinel-Core must parse full Hysteria2 URI", profile)
+        assertEquals("my_user", profile!!.username)
+        assertEquals("my_pass_123", profile.password)
+        assertEquals("salamander", profile.obfsType)
+        assertEquals("salamander_pw", profile.obfsPassword)
+        assertEquals("8443-20443", profile.portHopping)
+        assertTrue(profile.bandwidthUp.isNotEmpty())
+        assertTrue(profile.bandwidthDown.isNotEmpty())
+
+        val core = profile.toCoreProfile()
+        assertEquals("my_user", core.username)
+        assertEquals("my_pass_123", core.password)
+        assertEquals("salamander", core.obfsType)
+        assertEquals("salamander_pw", core.obfsPassword)
+        assertEquals("8443-20443", core.portHopping)
     }
 }

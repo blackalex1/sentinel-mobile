@@ -9,11 +9,47 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.xprox.sentinel.MainActivity
+import com.xprox.sentinel.config.XrayConfigManager
 import com.xprox.sentinel.data.LanguageManager
 
 object VpnNotificationHelper {
     const val CHANNEL_ID = "vpn_service_channel_v4"
     const val NOTIFICATION_ID = 8876
+
+    data class NotificationEndpoint(
+        val displayName: String,
+        val displayAddress: String
+    )
+
+    /**
+     * Resolves the display title and address for the foreground notification,
+     * preferring the active multi-hop chain over the underlying single profile.
+     */
+    fun resolveEndpointDisplay(
+        selectedProfile: XrayConfigManager.ServerProfile,
+        isChainModeActive: Boolean,
+        chainProfiles: List<XrayConfigManager.ServerProfile>
+    ): NotificationEndpoint {
+        if (isChainModeActive && chainProfiles.size >= 2) {
+            val entry = chainProfiles.first()
+            val exit = chainProfiles.last()
+            val entryLabel = entry.name.ifBlank { entry.address }
+            val exitLabel = exit.name.ifBlank { exit.address }
+            val chainTitle = if (chainProfiles.size == 2) {
+                "$entryLabel ➔ $exitLabel"
+            } else {
+                "$entryLabel ➔ … (${chainProfiles.size}) ➔ $exitLabel"
+            }
+            return NotificationEndpoint(
+                displayName = chainTitle,
+                displayAddress = "${entry.address} -> ${exit.address}"
+            )
+        }
+        return NotificationEndpoint(
+            displayName = selectedProfile.name,
+            displayAddress = selectedProfile.address
+        )
+    }
 
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

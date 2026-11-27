@@ -215,28 +215,19 @@ class SentinelPairingServer(
                         // 4. Reload VPN service if running to open inbound ports immediately
                         reloadVpnServiceIfRunning()
 
-                        val isSocksEnabled = XrayProfilePersistence.loadLanSharingSocks(context)
-                        val isHttpEnabled = XrayProfilePersistence.loadLanSharingHttp(context)
-                        val proxyType = if (isSocksEnabled) "SOCKS5" else if (isHttpEnabled) "HTTP" else "SOCKS5"
-
-                        val activeLiveSocks = VpnManagerService.activeLanSocksPort.value
-                        val activeLiveHttp = VpnManagerService.activeLanHttpPort.value
-                        val effectiveSocksPort = if (activeLiveSocks > 0) activeLiveSocks else socksPort
-                        val effectiveHttpPort = if (activeLiveHttp > 0) activeLiveHttp else httpPort
-                        val port = if (proxyType == "SOCKS5") effectiveSocksPort else effectiveHttpPort
-                        val isAuth = XrayProfilePersistence.loadLanSharingAuth(context)
+                        val lanCfg = resolveEffectiveLanProxyConfig(socksPort, httpPort, username, token)
 
                         // 5. Build confidential payload
                         val confidentialPayload = JSONObject().apply {
                             put("token", deviceToken)
                             put("masterKey", masterKeyBase64)
-                            put("proxyType", proxyType)
-                            put("port", port)
-                            put("socksPort", effectiveSocksPort)
-                            put("httpPort", effectiveHttpPort)
-                            put("authRequired", isAuth)
-                            if (isAuth && !username.isNullOrEmpty()) put("username", username)
-                            if (isAuth && !token.isNullOrEmpty()) put("password", token)
+                            put("proxyType", lanCfg.proxyType)
+                            put("port", lanCfg.primaryPort)
+                            put("socksPort", lanCfg.socksPort)
+                            put("httpPort", lanCfg.httpPort)
+                            put("authRequired", lanCfg.authRequired)
+                            if (lanCfg.authRequired && !lanCfg.username.isNullOrEmpty()) put("username", lanCfg.username)
+                            if (lanCfg.authRequired && !lanCfg.password.isNullOrEmpty()) put("password", lanCfg.password)
                             put("pinVerified", pinCode)
                         }
 
@@ -255,7 +246,7 @@ class SentinelPairingServer(
                         }
 
                         val respBytes = jsonResp.toString().toByteArray(Charsets.UTF_8)
-                        HotspotNotificationHelper.showHotspotProxyingNotification(context, clientName, effectiveSocksPort)
+                        HotspotNotificationHelper.showHotspotProxyingNotification(context, clientName, lanCfg.socksPort)
                         sendJsonResponse(out, 200, "OK", respBytes)
                         return
                     } else {
@@ -311,40 +302,31 @@ class SentinelPairingServer(
 
                     reloadVpnServiceIfRunning()
 
-                    val isSocksEnabled = XrayProfilePersistence.loadLanSharingSocks(context)
-                    val isHttpEnabled = XrayProfilePersistence.loadLanSharingHttp(context)
-                    val proxyType = if (isSocksEnabled) "SOCKS5" else if (isHttpEnabled) "HTTP" else "SOCKS5"
-
-                    val activeLiveSocks = VpnManagerService.activeLanSocksPort.value
-                    val activeLiveHttp = VpnManagerService.activeLanHttpPort.value
-                    val effectiveSocksPort = if (activeLiveSocks > 0) activeLiveSocks else socksPort
-                    val effectiveHttpPort = if (activeLiveHttp > 0) activeLiveHttp else httpPort
-                    val port = if (proxyType == "SOCKS5") effectiveSocksPort else effectiveHttpPort
-                    val isAuth = XrayProfilePersistence.loadLanSharingAuth(context)
+                    val lanCfg = resolveEffectiveLanProxyConfig(socksPort, httpPort, username, token)
 
                     val responseData = JSONObject().apply {
                         put("status", "ok")
                         put("active", true)
-                        put("proxyType", proxyType)
-                        put("port", port)
-                        put("socksPort", effectiveSocksPort)
-                        put("httpPort", effectiveHttpPort)
-                        put("authRequired", isAuth)
-                        if (isAuth && !username.isNullOrEmpty()) put("username", username)
-                        if (isAuth && !token.isNullOrEmpty()) put("password", token)
+                        put("proxyType", lanCfg.proxyType)
+                        put("port", lanCfg.primaryPort)
+                        put("socksPort", lanCfg.socksPort)
+                        put("httpPort", lanCfg.httpPort)
+                        put("authRequired", lanCfg.authRequired)
+                        if (lanCfg.authRequired && !lanCfg.username.isNullOrEmpty()) put("username", lanCfg.username)
+                        if (lanCfg.authRequired && !lanCfg.password.isNullOrEmpty()) put("password", lanCfg.password)
                     }
 
                     val encResponse = SentinelCrypto.encrypt(responseData.toString(), masterKey)
                     val respJson = JSONObject().apply {
                         put("success", true)
                         put("encryptedPayload", encResponse)
-                        put("port", port)
-                        put("socksPort", effectiveSocksPort)
-                        put("httpPort", effectiveHttpPort)
-                        put("proxyType", proxyType)
+                        put("port", lanCfg.primaryPort)
+                        put("socksPort", lanCfg.socksPort)
+                        put("httpPort", lanCfg.httpPort)
+                        put("proxyType", lanCfg.proxyType)
                     }
 
-                    HotspotNotificationHelper.showHotspotProxyingNotification(context, clientName, effectiveSocksPort)
+                    HotspotNotificationHelper.showHotspotProxyingNotification(context, clientName, lanCfg.socksPort)
                     sendJsonResponse(out, 200, "OK", respJson.toString().toByteArray(Charsets.UTF_8))
                     return
                 }
@@ -402,26 +384,18 @@ class SentinelPairingServer(
                         return
                     }
 
-                    val isSocksEnabled = XrayProfilePersistence.loadLanSharingSocks(context)
-                    val isHttpEnabled = XrayProfilePersistence.loadLanSharingHttp(context)
-                    val proxyType = if (isSocksEnabled) "SOCKS5" else if (isHttpEnabled) "HTTP" else "SOCKS5"
-                    val activeLiveSocks = VpnManagerService.activeLanSocksPort.value
-                    val activeLiveHttp = VpnManagerService.activeLanHttpPort.value
-                    val effectiveSocksPort = if (activeLiveSocks > 0) activeLiveSocks else socksPort
-                    val effectiveHttpPort = if (activeLiveHttp > 0) activeLiveHttp else httpPort
-                    val port = if (proxyType == "SOCKS5") effectiveSocksPort else effectiveHttpPort
-                    val isAuth = XrayProfilePersistence.loadLanSharingAuth(context)
+                    val lanCfg = resolveEffectiveLanProxyConfig(socksPort, httpPort, username, token)
 
                     val confidentialPayload = JSONObject().apply {
                         put("status", "ok")
                         put("success", true)
-                        put("proxyType", proxyType)
-                        put("port", port)
-                        put("socksPort", effectiveSocksPort)
-                        put("httpPort", effectiveHttpPort)
-                        put("authRequired", isAuth)
-                        if (isAuth && !username.isNullOrEmpty()) put("username", username)
-                        if (isAuth && !token.isNullOrEmpty()) put("password", token)
+                        put("proxyType", lanCfg.proxyType)
+                        put("port", lanCfg.primaryPort)
+                        put("socksPort", lanCfg.socksPort)
+                        put("httpPort", lanCfg.httpPort)
+                        put("authRequired", lanCfg.authRequired)
+                        if (lanCfg.authRequired && !lanCfg.username.isNullOrEmpty()) put("username", lanCfg.username)
+                        if (lanCfg.authRequired && !lanCfg.password.isNullOrEmpty()) put("password", lanCfg.password)
                     }
 
                     val encPayload = SentinelCrypto.encrypt(confidentialPayload.toString(), masterKey)
@@ -441,6 +415,56 @@ class SentinelPairingServer(
         } catch (e: Exception) {
             Log.e(TAG, "Error handling socket request", e)
         }
+    }
+
+    private data class EffectiveLanProxyConfig(
+        val proxyType: String,
+        val primaryPort: Int,
+        val socksPort: Int,
+        val httpPort: Int,
+        val authRequired: Boolean,
+        val username: String?,
+        val password: String?
+    )
+
+    private fun resolveEffectiveLanProxyConfig(
+        fallbackSocksPort: Int,
+        fallbackHttpPort: Int,
+        fallbackUsername: String?,
+        fallbackPassword: String?
+    ): EffectiveLanProxyConfig {
+        val isSocksEnabled = XrayProfilePersistence.loadLanSharingSocks(context)
+        val isHttpEnabled = XrayProfilePersistence.loadLanSharingHttp(context)
+        val proxyType = if (isSocksEnabled) "SOCKS5" else if (isHttpEnabled) "HTTP" else "SOCKS5"
+        val effectiveSocksPort = VpnManagerService.activeLanSocksPort.value.takeIf { it > 0 } ?: fallbackSocksPort
+        val effectiveHttpPort = VpnManagerService.activeLanHttpPort.value.takeIf { it > 0 } ?: fallbackHttpPort
+        val primaryPort = if (proxyType == "SOCKS5") effectiveSocksPort else effectiveHttpPort
+        val isAuth = XrayProfilePersistence.loadLanSharingAuth(context)
+        val liveCreds = VpnManagerService.activeLanCredentials.value
+        val effectiveUser = if (isAuth) {
+            liveCreds?.username?.takeIf { it.isNotEmpty() }
+                ?: fallbackUsername?.takeIf { it.isNotEmpty() }
+                ?: if (!XrayProfilePersistence.loadLanSharingRandomize(context)) {
+                    XrayProfilePersistence.loadLanSharingUsername(context)
+                } else null
+        } else null
+        val effectivePass = if (isAuth) {
+            liveCreds?.token?.takeIf { it.isNotEmpty() }
+                ?: fallbackPassword?.takeIf { it.isNotEmpty() }
+                ?: if (!XrayProfilePersistence.loadLanSharingRandomize(context)) {
+                    XrayProfilePersistence.loadLanSharingPassword(context)
+                } else null
+        } else null
+
+        return EffectiveLanProxyConfig(
+            proxyType = proxyType,
+            primaryPort = primaryPort,
+            socksPort = effectiveSocksPort,
+            httpPort = effectiveHttpPort,
+            authRequired = isAuth,
+            username = effectiveUser,
+            password = effectivePass
+        )
     }
 
     private fun reloadVpnServiceIfRunning() {
