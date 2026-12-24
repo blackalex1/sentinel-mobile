@@ -1,12 +1,14 @@
 package com.xprox.sentinel.config
 
+import com.xprox.sentinel.config.persistence.XrayProfilePersistence
+import com.xprox.sentinel.config.model.LocalProxyCredentials
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Log
+import com.xprox.sentinel.core.SentinelCore
 import java.net.Inet6Address
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -68,27 +70,16 @@ internal object XrayNetworkUtils {
         return false
     }
 
-    fun findRandomOpenPort(excludePorts: Set<Int> = emptySet()): Int {
-        for (attempt in 1..20) {
-            try {
-                val socket = ServerSocket()
-                socket.reuseAddress = true
-                socket.bind(InetSocketAddress(getLoopbackAddress(), 0))
-                val port = socket.localPort
-                socket.close()
-                if (port > 0 && !excludePorts.contains(port)) return port
-            } catch (_: Exception) {
-                // Ignore and retry
-            }
-        }
-        var fallback = (30000..65000).random()
-        while (excludePorts.contains(fallback)) {
-            fallback = (30000..65000).random()
-        }
-        return fallback
+    fun isIpOrGeoIpMatcher(value: String): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return false
+        return trimmed.startsWith("geoip:") || trimmed.contains('/') || isNumericIpAddress(trimmed)
     }
 
-    fun generateSecureCredentials(excludePorts: Set<Int> = emptySet()): XrayConfigManager.LocalProxyCredentials {
+    fun findRandomOpenPort(excludePorts: Set<Int> = emptySet()): Int =
+        SentinelCore.pickFreePort(excludePorts)
+
+    fun generateSecureCredentials(excludePorts: Set<Int> = emptySet()): LocalProxyCredentials {
         val random = SecureRandom()
         val usernameBytes = ByteArray(12)
         val tokenBytes = ByteArray(24)
@@ -100,7 +91,7 @@ internal object XrayNetworkUtils {
         val token = Base64.getEncoder().withoutPadding().encodeToString(tokenBytes)
             .filter { it.isLetterOrDigit() }
 
-        return XrayConfigManager.LocalProxyCredentials(
+        return LocalProxyCredentials(
             port = findRandomOpenPort(excludePorts),
             username = username,
             token = token

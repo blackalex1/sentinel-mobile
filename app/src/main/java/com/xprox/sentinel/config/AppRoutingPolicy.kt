@@ -1,8 +1,9 @@
 package com.xprox.sentinel.config
 
+import com.xprox.sentinel.config.persistence.XrayProfilePersistence
 import android.content.Context
-import com.xprox.sentinel.service.ThreatDetectionManager
-import com.xprox.sentinel.service.VpnManagerService
+import com.xprox.sentinel.service.threats.ThreatDetectionManager
+import com.xprox.sentinel.service.vpn.VpnManagerService
 
 /**
  * Coordinates per-app split-tunneling preferences between the UI (`sentinel_app_routing_actions`),

@@ -2,7 +2,13 @@ package com.xprox.sentinel.ui.screens.trafficlogs
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -13,20 +19,23 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xprox.sentinel.theme.*
-import com.xprox.sentinel.ui.screens.VisualLogEntry
+import com.xprox.sentinel.ui.designsystem.components.SentinelBadge
+import com.xprox.sentinel.ui.designsystem.components.SentinelTone
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun TrafficLogItemRow(
     entry: VisualLogEntry,
     onClick: () -> Unit
 ) {
+    val c = SentinelTheme.colors
+
     Surface(
-        color = DarkCard,
-        shape = RoundedCornerShape(10.dp),
+        color = c.bgSurface,
+        shape = RoundedCornerShape(SentinelTheme.shapes.sm),
         border = BorderStroke(
             1.dp,
-            if (entry.isSensitive) WarningRed.copy(alpha = 0.4f) else CardBorder.copy(alpha = 0.5f)
+            if (entry.isSensitive) c.danger.copy(alpha = 0.4f) else c.border
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -44,14 +53,14 @@ fun TrafficLogItemRow(
                         text = entry.appName,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (entry.isSensitive) WarningRed else CyberTeal
+                        color = if (entry.isSensitive) c.danger else c.secondary
                     )
                     if (entry.port != null) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = ":${entry.port}",
                             fontSize = 10.sp,
-                            color = TextGray
+                            color = c.textMuted
                         )
                     }
                 }
@@ -60,23 +69,15 @@ fun TrafficLogItemRow(
                     text = entry.line,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = TextWhite
+                    color = c.textPrimary
                 )
             }
 
             if (entry.isSensitive) {
-                Surface(
-                    color = WarningRed.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(4.dp)
-                ) {
-                    Text(
-                        text = "SECURITY",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = WarningRed,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+                SentinelBadge(
+                    text = "SECURITY",
+                    tone = SentinelTone.Danger
+                )
             }
         }
     }

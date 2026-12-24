@@ -3,8 +3,11 @@ package com.xprox.sentinel.ui.screens
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.xprox.sentinel.core.SentinelCore
 import com.xprox.sentinel.data.LanguageManager
-import com.xprox.sentinel.theme.XProxTheme
+import com.xprox.sentinel.ui.designsystem.theme.XProxTheme
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,17 +18,27 @@ class ProfilesScreenTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    @Before
+    fun setUp() {
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        LanguageManager.init(targetContext)
+        SentinelCore.init(targetContext)
+    }
+
     @Test
     fun testAppSplitTunnelingAndNetworkRoutingTabs() {
         // Retrieve dynamic localized text for test assertions
         val profilesTitle = LanguageManager.getString("profiles_title")
+        val tabSmartText = LanguageManager.getString("routing_tab_smart")
         val tabAppsText = LanguageManager.getString("routing_tab_apps")
-        val tabNetworkText = LanguageManager.getString("routing_tab_network")
+        val tabCustomText = LanguageManager.getString("routing_tab_custom")
         val searchPlaceholder = LanguageManager.getString("search_apps")
         val bypassModeText = LanguageManager.getString("bypass_mode")
         val selectionModeText = LanguageManager.getString("selection_mode")
-        val geoIpPrivatePresetText = "geoip:private"
-        val geositeGooglePresetText = "geosite:google"
+        val allAppsProxyText = LanguageManager.getString("all_apps_proxy")
+        val allAppsDirectText = LanguageManager.getString("all_apps_direct")
+        val isRu = LanguageManager.currentLanguage.value.code == "ru"
+        val routingTableHeaderText = if (isRu) "ТАБЛИЦА МАРШРУТИЗАЦИИ" else "ROUTING TABLE"
 
         // 1. Set screen content
         composeTestRule.setContent {
@@ -34,41 +47,39 @@ class ProfilesScreenTest {
             }
         }
 
-        // 2. Verify that headers, segmented tabs, and default App Routing panel render correctly
+        // 2. Verify headers and all 3 segmented routing tabs render correctly
         composeTestRule.onNodeWithText(profilesTitle).assertExists()
+        composeTestRule.onNodeWithText(tabSmartText).assertExists()
         composeTestRule.onNodeWithText(tabAppsText).assertExists()
-        composeTestRule.onNodeWithText(tabNetworkText).assertExists()
-        
-        // Inside App panel
-        composeTestRule.onNodeWithText(bypassModeText).assertExists()
-        composeTestRule.onNodeWithText(selectionModeText).assertExists()
+        composeTestRule.onNodeWithText(tabCustomText).assertExists()
+
+        // 3. Switch to the Apps Split Tunneling tab
+        composeTestRule.onNodeWithText(tabAppsText).performClick()
+        composeTestRule.onNodeWithText(allAppsProxyText).assertExists()
+        composeTestRule.onNodeWithText(allAppsDirectText).assertExists()
+        composeTestRule.onNodeWithText(bypassModeText, substring = true).assertExists()
         composeTestRule.onNodeWithText(searchPlaceholder).assertExists()
 
-        // 3. Wait for launcher apps to load from the emulator's PackageManager (max 5s)
-        // Standard Android emulators always have the Settings app package: com.android.settings
-        composeTestRule.waitUntil(5000) {
-            composeTestRule.onAllNodesWithText("com.android.settings", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
+        // 4. Verify switching to Direct-All flips status label cleanly, then switch back to Proxy-All
+        composeTestRule.onNodeWithText(allAppsDirectText).performClick()
+        composeTestRule.onNodeWithText(selectionModeText, substring = true).assertExists()
+        composeTestRule.onNodeWithText(allAppsProxyText).performClick()
 
-        // Verify com.android.settings exists in the list
-        composeTestRule.onNodeWithText("com.android.settings", substring = true).assertExists()
-
-        // 4. Perform search query filtering
-        // Type standard settings package to filter out other apps
+        // 5. Perform search query filtering BEFORE waiting so matching app enters LazyColumn viewport cleanly
         composeTestRule.onNodeWithText(searchPlaceholder).performTextInput("com.android.settings")
-        
-        // Assert settings exists, and another non-related app package doesn't exist
-        composeTestRule.onNodeWithText("com.android.settings", substring = true).assertExists()
+
+        // 6. Wait for launcher apps to finish loading & filtering (max 5s), matching the row rather than the search field
+        val settingsRowMatcher = hasText("com.android.settings") and !hasSetTextAction()
+        composeTestRule.waitUntil(5000) {
+            composeTestRule.onAllNodes(settingsRowMatcher).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNode(settingsRowMatcher).assertExists()
         composeTestRule.onNodeWithText("com.android.chrome", substring = true).assertDoesNotExist()
 
-        // 5. Toggle Settings app routing checkbox state
-        composeTestRule.onNodeWithText("com.android.settings", substring = true).performClick()
+        // 7. Navigate to the Custom Rules / Priority Table tab
+        composeTestRule.onNodeWithText(tabCustomText).performClick()
 
-        // 6. Navigate to the Network Routing Tab
-        composeTestRule.onNodeWithText(tabNetworkText).performClick()
-
-        // 7. Verify Network Panel presets are present
-        composeTestRule.onNodeWithText(geoIpPrivatePresetText, substring = true).assertExists()
-        composeTestRule.onNodeWithText(geositeGooglePresetText, substring = true).assertExists()
+        // 8. Verify routing table priority card is visible
+        composeTestRule.onNodeWithText(routingTableHeaderText, substring = true).assertExists()
     }
 }

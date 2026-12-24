@@ -2,24 +2,41 @@ package com.xprox.sentinel.ui.screens.dashboard
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.*
+import com.xprox.sentinel.ui.designsystem.components.SentinelSectionHeader
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
+import com.xprox.sentinel.ui.designsystem.tokens.SentinelSurfaceStyle
 
 @Composable
 fun ProfileActionsHeader(
@@ -31,69 +48,64 @@ fun ProfileActionsHeader(
     showFeed: Boolean = false,
     showAddDirect: Boolean = true
 ) {
+    val c = SentinelTheme.colors
+    val isObsidian = SentinelTheme.surface.style == SentinelSurfaceStyle.ObsidianGlass
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Section Title with Monospace Accent
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = string("connection_profiles"),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextWhite,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.sp
-            )
-        }
+        SentinelSectionHeader(
+            title = string("connection_profiles"),
+            accentColor = if (isObsidian) c.accent else c.textPrimary
+        )
 
-        // Tactile Action Pill Toolbar
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1. Import from Clipboard
             ActionPillButton(
                 icon = Icons.Default.ContentPaste,
                 label = string("import_clipboard"),
-                accentColor = CyberCyan,
-                modifier = Modifier.weight(1f),
+                accentColor = c.secondary,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("dashboard.import_btn"),
                 onClick = onImportClipboard
             )
 
-            // 2. Feeds / Subscriptions (if enabled)
             if (showFeed) {
                 ActionPillButton(
                     icon = Icons.Default.RssFeed,
                     label = string("feed_btn"),
-                    accentColor = ElectricViolet,
-                    modifier = Modifier.weight(1f),
+                    accentColor = c.primary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard.feed_btn"),
                     onClick = onFeedClick
                 )
             }
 
-            // 3. Add Direct Analysis Profile (if not yet added)
             if (showAddDirect) {
                 ActionPillButton(
                     icon = Icons.Default.Shield,
                     label = string("add_direct_profile_btn"),
-                    accentColor = SecureGreen,
-                    modifier = Modifier.weight(1f),
+                    accentColor = c.success,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard.direct_btn"),
                     onClick = onAddDirectProfile
                 )
             }
 
-            // 4. Manual Create Profile
             ActionPillButton(
                 icon = Icons.Default.Add,
                 label = string("add_profile_btn"),
-                accentColor = ElectricViolet,
-                modifier = Modifier.weight(1f),
+                accentColor = c.primary,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("dashboard.add_btn"),
                 onClick = onAddProfile
             )
         }
@@ -104,22 +116,30 @@ fun ProfileActionsHeader(
 private fun ActionPillButton(
     icon: ImageVector,
     label: String,
-    accentColor: androidx.compose.ui.graphics.Color,
+    accentColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val c = SentinelTheme.colors
+    val isObsidian = SentinelTheme.surface.style == SentinelSurfaceStyle.ObsidianGlass
+    val shape = RoundedCornerShape(SentinelTheme.shapes.buttonRadius)
+
     Surface(
-        color = DarkCardElevated,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+        color = if (isObsidian) c.bgInput else c.bgSurfaceElevated,
+        shape = shape,
+        border = BorderStroke(
+            1.dp,
+            if (isObsidian) c.shellBorder else accentColor.copy(alpha = 0.35f)
+        ),
         modifier = modifier
-            .height(34.dp)
+            .height(36.dp)
+            .clip(shape)
             .clickable { onClick() }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -127,18 +147,18 @@ private fun ActionPillButton(
                 imageVector = icon,
                 contentDescription = label,
                 tint = accentColor,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
-                fontSize = 10.sp,
-                color = TextWhite,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                fontSize = if (isObsidian) 11.sp else 10.sp,
+                color = if (isObsidian) c.textSecondary else c.textPrimary,
+                fontWeight = if (isObsidian) FontWeight.SemiBold else FontWeight.Bold,
+                fontFamily = if (isObsidian) FontFamily.SansSerif else FontFamily.Monospace,
                 maxLines = 1,
                 softWrap = false,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

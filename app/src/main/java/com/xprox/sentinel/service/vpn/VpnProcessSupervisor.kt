@@ -2,7 +2,7 @@ package com.xprox.sentinel.service.vpn
 
 import android.content.Context
 import android.util.Log
-import com.xprox.sentinel.service.XrayProcessManager
+import com.xprox.sentinel.service.xray.XrayProcessManager
 import java.io.File
 
 object VpnProcessSupervisor {

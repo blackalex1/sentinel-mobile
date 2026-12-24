@@ -5,7 +5,9 @@ import com.xprox.sentinel.core.SentinelCore
 import com.xprox.sentinel.core.models.ConfigurationSchema
 import com.xprox.sentinel.core.models.ProtocolCapability
 import com.xprox.sentinel.core.models.SchemaFormField
-import com.xprox.sentinel.theme.*
+import com.xprox.sentinel.ui.designsystem.components.DropdownOption
+import com.xprox.sentinel.ui.designsystem.theme.SentinelThemes
+import com.xprox.sentinel.ui.designsystem.tokens.SentinelColors
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,9 +39,10 @@ object ProfileSchemaAdapter {
     fun activeEngineFor(appType: String, configuredCore: String? = null): String {
         val normConfigured = normalizeEngineId(configuredCore)
         if (normConfigured.isNotEmpty()) return normConfigured
-        return when (appType.trim().uppercase()) {
-            "HY2", "HYSTERIA2" -> "hysteria2"
-            "TUIC", "SHADOWTLS" -> "sing-box"
+        val protoUpper = appType.trim().uppercase()
+        if (protoUpper == "HY2" || protoUpper == "HYSTERIA2") return "hysteria2"
+        return when (SentinelCore.detectBestEngine(appType, configuredCore ?: "")) {
+            "sing-box" -> "sing-box"
             else -> "xray-core"
         }
     }
@@ -79,15 +82,18 @@ object ProfileSchemaAdapter {
         return schema?.outboundProtocols?.get(key)
     }
 
-    fun protocolColor(appType: String): Color = when (appType.trim().uppercase()) {
-        "VLESS" -> CyberCyan
-        "HYSTERIA2", "HY2" -> ElectricViolet
-        "TROJAN" -> WarningAmber
-        "VMESS" -> CyberBlue
-        "SHADOWSOCKS", "SS" -> SecureGreen
-        "SOCKS", "SOCKS5" -> TextSecondary
-        "DIRECT" -> SecureGreen
-        else -> CyberCyan
+    fun protocolColor(
+        appType: String,
+        colors: SentinelColors = SentinelThemes.CyberpunkDark.colors
+    ): Color = when (appType.trim().uppercase()) {
+        "VLESS" -> colors.secondary
+        "HYSTERIA2", "HY2" -> colors.primary
+        "TROJAN" -> colors.warning
+        "VMESS" -> colors.accent
+        "SHADOWSOCKS", "SS" -> colors.success
+        "SOCKS", "SOCKS5" -> colors.textSecondary
+        "DIRECT" -> colors.success
+        else -> colors.secondary
     }
 
     fun protocolBadge(appType: String): String = when (appType.trim().uppercase()) {
@@ -101,7 +107,11 @@ object ProfileSchemaAdapter {
         else -> appType.uppercase()
     }
 
-    fun protocolOptions(schema: ConfigurationSchema?, isRu: Boolean): List<DropdownOption<String>> {
+    fun protocolOptions(
+        schema: ConfigurationSchema?,
+        isRu: Boolean,
+        colors: SentinelColors = SentinelThemes.CyberpunkDark.colors
+    ): List<DropdownOption<String>> {
         val outbounds = schema?.outboundProtocols ?: emptyMap()
         return appSupportedProtocolOrder.map { (appKey, schemaKey) ->
             val cap = outbounds[schemaKey]
@@ -109,13 +119,15 @@ object ProfileSchemaAdapter {
             val desc = cap?.description?.takeIf { it.isNotBlank() }
                 ?: if (appKey == "DIRECT") {
                     if (isRu) "Прямой доступ и анализ трафика" else "Direct routing & traffic audit"
-                } else null
+                } else {
+                    null
+                }
             DropdownOption(
                 value = appKey,
                 label = displayName,
                 subtitle = desc,
                 badge = protocolBadge(appKey),
-                badgeColor = protocolColor(appKey)
+                badgeColor = protocolColor(appKey, colors)
             )
         }
     }
@@ -155,13 +167,13 @@ object ProfileSchemaAdapter {
                 }
             }
         }
-        return true
+        return false
     }
 
     fun optionsFor(
         cap: ProtocolCapability?,
         targetField: String,
-        accentColor: Color = CyberCyan,
+        accentColor: Color = SentinelThemes.CyberpunkDark.colors.secondary,
         fallbackOptions: List<DropdownOption<String>> = emptyList(),
         activeEngine: String? = null,
         formValues: Map<String, String> = emptyMap()
@@ -169,7 +181,6 @@ object ProfileSchemaAdapter {
         val field = findField(cap, targetField)
         val normEngine = normalizeEngineId(activeEngine)
 
-        // Engine capability maps take precedence / act as allowed filter when present
         val engineAllowedValues: Set<String>? = when (targetField.lowercase()) {
             "network", "transport" -> cap?.engineTransports?.get(normEngine)?.map { it.lowercase() }?.toSet()
                 ?: cap?.supportedTransports?.takeIf { it.isNotEmpty() }?.map { it.lowercase() }?.toSet()
@@ -195,6 +206,7 @@ object ProfileSchemaAdapter {
                 )
             }
         }
+
         return if (engineAllowedValues != null) {
             fallbackOptions.filter { it.value.lowercase() in engineAllowedValues }
         } else {

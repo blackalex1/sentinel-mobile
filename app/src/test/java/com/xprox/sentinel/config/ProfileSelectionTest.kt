@@ -1,5 +1,9 @@
 package com.xprox.sentinel.config
 
+
+import com.xprox.sentinel.config.persistence.XrayProfilePersistence
+import com.xprox.sentinel.config.model.ServerProfile
+
 import com.xprox.sentinel.core.toCoreProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -9,7 +13,7 @@ class ProfileSelectionTest {
 
     @Test
     fun testResolveActiveProfilePrioritizesProxyOverDirectWhenActiveIdNull() {
-        val directProfile = XrayConfigManager.ServerProfile(
+        val directProfile = ServerProfile(
             id = "direct-id-1",
             name = "Анализ трафика",
             address = "",
@@ -19,7 +23,7 @@ class ProfileSelectionTest {
             security = "none"
         )
 
-        val subscriptionVlessProfile = XrayConfigManager.ServerProfile(
+        val subscriptionVlessProfile = ServerProfile(
             id = "sub-vless-id-2",
             name = "Subscription Server 1",
             address = "proxy.example.com",
@@ -41,7 +45,7 @@ class ProfileSelectionTest {
 
     @Test
     fun testResolveActiveProfileRespectsValidActiveId() {
-        val directProfile = XrayConfigManager.ServerProfile(
+        val directProfile = ServerProfile(
             id = "direct-id-1",
             name = "Анализ трафика",
             address = "",
@@ -51,7 +55,7 @@ class ProfileSelectionTest {
             security = "none"
         )
 
-        val subscriptionVlessProfile = XrayConfigManager.ServerProfile(
+        val subscriptionVlessProfile = ServerProfile(
             id = "sub-vless-id-2",
             name = "Subscription Server 1",
             address = "proxy.example.com",
@@ -70,7 +74,7 @@ class ProfileSelectionTest {
 
     @Test
     fun testDirectTrafficAnalysisConfigCompilation() {
-        val directProfile = XrayConfigManager.ServerProfile(
+        val directProfile = ServerProfile(
             id = "direct-profile-id",
             name = "Анализ трафика",
             address = "",

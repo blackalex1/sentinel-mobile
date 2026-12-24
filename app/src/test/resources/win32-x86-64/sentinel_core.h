@@ -21,11 +21,24 @@ extern const char *_GoStringPtr(_GoString_ s);
 /* Start of preamble from import "C" comments.  */
 
 
+#line 3 "adapter_exports.go"
+
+#include <stdlib.h>
+
+#line 1 "cgo-generated-wrapper"
+
 #line 3 "android_exports.go"
 
 #include <stdlib.h>
 
 #line 1 "cgo-generated-wrapper"
+
+#line 3 "artifacts_exports.go"
+
+#include <stdlib.h>
+
+#line 1 "cgo-generated-wrapper"
+
 
 #line 3 "config_exports.go"
 
@@ -45,7 +58,19 @@ extern const char *_GoStringPtr(_GoString_ s);
 
 #line 1 "cgo-generated-wrapper"
 
+#line 3 "exporter_exports.go"
+
+#include <stdlib.h>
+
+#line 1 "cgo-generated-wrapper"
+
 #line 3 "main.go"
+
+#include <stdlib.h>
+
+#line 1 "cgo-generated-wrapper"
+
+#line 3 "rotator_exports.go"
 
 #include <stdlib.h>
 
@@ -64,6 +89,12 @@ extern const char *_GoStringPtr(_GoString_ s);
 #line 1 "cgo-generated-wrapper"
 
 #line 3 "sessions_exports.go"
+
+#include <stdlib.h>
+
+#line 1 "cgo-generated-wrapper"
+
+#line 3 "summary_exports.go"
 
 #include <stdlib.h>
 
@@ -141,6 +172,21 @@ typedef struct { void *data; GoInt len; GoInt cap; } GoSlice;
 extern "C" {
 #endif
 
+extern char* SentinelDetectBestEngine(char* protocol, char* explicitCore);
+extern char* SentinelDetectInboundCore(char* protocol, char* explicitCore);
+extern char* SentinelResolveDNSSpec(char* reqJSON);
+extern char* SentinelIngestPanelOutbound(char* reqJSON);
+extern char* SentinelCompilePanelOutbound(char* reqJSON);
+extern char* SentinelCompilePanelServerConfig(char* snapshotJSON);
+extern char* SentinelExtractSingBoxFailoverGroups(char* reqJSON);
+extern char* SentinelSyncCustomXrayConfig(char* reqJSON);
+extern char* SentinelValidateInbound(char* reqJSON);
+extern char* SentinelValidateOutbound(char* reqJSON);
+extern char* SentinelPickFreePort(char* reqJSON);
+extern char* SentinelParseHopPorts(char* hopStr);
+extern char* SentinelTestOutboundTransit(char* reqJSON);
+extern char* SentinelPlanPanelReconcile(char* reqJSON);
+extern char* SentinelValidateRoutingRule(char* reqJSON);
 extern char* SentinelAndroidWritePcap(char* filePath, char* rawHex, long long timestampMs);
 extern char* SentinelAndroidSynthesizeAndWritePcap(char* filePath, char* proto, char* srcIP, int srcPort, char* dstIP, int dstPort, int tcpFlags, unsigned int seq, unsigned int ack, int window, char* payloadHex, long long timestampMs);
 extern char* SentinelAndroidDissectPacket(char* rawHex);
@@ -154,7 +200,20 @@ extern char* SentinelAndroidGetLogs(int limit, int offset, int portFilter, char*
 extern char* SentinelAndroidGetLogStats(void);
 extern char* SentinelAndroidClearLogs(void);
 extern char* SentinelAndroidParseConnectionLog(char* logLine);
+extern char* SentinelListReleases(char* reqJSON);
+extern char* SentinelCheckReleaseUpdate(char* reqJSON);
+extern char* SentinelDownloadCoreArtifact(char* reqJSON);
+extern char* SentinelGetDownloadProgress(char* taskKey);
+extern char* SentinelInvalidateReleaseCache(void);
+extern char* SentinelDownloadGeoFiles(char* reqJSON);
+extern char* SentinelGetGeoFilesStatus(char* reqJSON);
+extern char* SentinelCompareVersions(char* versionA, char* versionB);
+extern char* SentinelIsPrereleaseTag(char* tag, int explicitFlag);
+extern char* SentinelFetchCertPinSHA256(char* address, int port, char* sni, int timeoutMs);
+extern char* SentinelCertPinFromPEM(char* certPEM);
 extern char* SentinelSetLanguage(char* lang);
+extern char* SentinelGetLanguage(void);
+extern char* SentinelLoadLocalesDir(char* dirPath);
 extern char* SentinelBuildConfig(char* specJSON);
 extern char* SentinelBuildServerConfig(char* specJSON);
 extern char* SentinelParseURI(char* rawURI);
@@ -164,18 +223,34 @@ extern char* SentinelFindFastestProxy(char* proxiesJSON, char* targetHost, int t
 extern char* SentinelBuildFailoverClientConfig(char* profilesJSON, char* targetCoreStr, int socksPort, int httpPort, char* healthCheckURL);
 extern char* SentinelGenerateURI(char* profileJSON);
 extern char* SentinelGenerateX25519Keys(void);
+extern char* SentinelGenerateWireGuardKeys(void);
 extern char* SentinelGenerateVlessEncKeys(void);
+extern char* SentinelGenerateShadowsocksKey(char* method);
+extern char* SentinelGenerateMLDSA65Keys(void);
+extern char* SentinelGenerateECHKeys(char* serverName, char* format, char* outputPath);
+extern char* SentinelEnsureSelfSignedCert(char* reqJSON);
+extern char* SentinelInspectCertStatus(char* reqJSON);
 extern char* SentinelEncrypt(char* data, char* secret);
 extern char* SentinelDecrypt(char* payload, char* secret);
-extern char* SentinelEncryptPayload(char* plaintext, char* secret);
-extern char* SentinelDecryptPayload(char* ciphertext, char* secret);
+extern char* SentinelRegisterWARP(void);
+extern char* SentinelCertMatchesDomain(char* certPath, char* domain);
 extern char* SentinelPing(char* host, int port, int timeoutMs);
 extern char* SentinelRunHealthCheck(int socksPort, int httpPort, char* secret);
 extern char* SentinelBatchPing(char* targetsJSON, int timeoutMs);
 extern char* SentinelProxyPing(int socksPort, char* authUser, char* authPass, char* targetURL, int timeoutMs);
 extern char* SentinelGetPublicIP(int socksPort, char* authUser, char* authPass, int timeoutMs);
+extern char* SentinelLookupGeoIP(char* ip, int timeoutMs);
+extern char* SentinelPingICMP(char* host, int timeoutMs);
+extern char* SentinelInspectGeoFiles(char* geositePath, char* geoipPath);
+extern char* SentinelBuildClientShare(char* reqJSON);
 extern char* SentinelGetEngineVersion(void);
 extern void SentinelFreeString(char* str);
+extern char* SentinelRotatorStart(char* reqJSON);
+extern char* SentinelRotatorStartNode(char* reqJSON);
+extern char* SentinelRotatorStop(void);
+extern char* SentinelRotatorStatus(void);
+extern char* SentinelRotatorRefreshCache(char* reqJSON);
+extern char* SentinelRotatorProbeProxy(char* reqJSON);
 extern char* SentinelListPresets(void);
 extern char* SentinelGetPreset(char* presetID);
 extern char* SentinelGetConfigurationSchema(char* lang);
@@ -183,6 +258,7 @@ extern char* SentinelOptimizeRules(char* rulesJSON);
 extern char* SentinelGetSecuritySchema(char* lang);
 extern char* SentinelGetDefaultSecurityConfig(void);
 extern char* SentinelValidateSecurityConfig(char* configJSON);
+extern char* SentinelValidateRuleOrConfig(char* ruleOrConfig);
 extern char* SentinelAuditConnection(char* reqJSON);
 extern char* SentinelGetPortShieldCatalog(char* lang);
 extern char* SentinelConfigureSecurityPolicy(char* policyJSON);
@@ -207,10 +283,26 @@ extern char* SentinelPollSecurityEvent(int timeoutMs);
 extern char* SentinelStopSecurityPipeline(void);
 extern char* SentinelProcessTrafficLine(char* source, char* line);
 extern char* SentinelConfigureRouterThreatDetector(char* configJSON);
+extern char* SentinelConfigureSecurityPipeline(char* configJSON);
+extern char* SentinelProcessAuthLogLineScoped(char* scope, char* line);
+extern char* SentinelResetAuthScope(char* scope);
+extern char* SentinelEvaluateAlertThrottle(char* namespace, char* alertKey, char* stormKey, int cooldownSec, int stormWindowSec, int stormLimit);
+extern char* SentinelResetAlertThrottle(char* namespace);
+extern char* SentinelIsPrivateIP(char* ip);
+extern char* SentinelValidateIPNoZone(char* ip);
+extern char* SentinelValidateIPOrPortRule(char* rule);
+extern char* SentinelParseProcNetTCP(char* content);
+extern char* SentinelFindLocalBotSocketPorts(int botPID, char* targetIP, char* commFilter);
+extern char* SentinelMatchSSProcessByPort(char* ssOutput, int targetPort);
+extern char* SentinelParseSSHKeygenList(char* stdout);
+extern char* SentinelParseAnsibleInventory(char* content);
+extern char* SentinelExtractIptablesDeleteArgs(char* saveStdout, char* iptBin, char* tag, char* prefixesJSON);
+extern char* SentinelExtractRouterBlockedIPs(char* stdout);
 extern char* SentinelGetActiveSessions(void);
 extern char* SentinelGetOnlineEmails(void);
 extern char* SentinelGetRecentSessionEvents(long long sinceTimestamp, int limit);
 extern char* SentinelRegisterExternalConnect(char* core, char* email, char* ip);
+extern char* SentinelSummarizeCoreConfig(char* core, char* configJSON, char* clientsJSON);
 extern char* SentinelGetCoresStatus(void);
 extern char* SentinelRegisterHysteriaPort(int port);
 extern char* SentinelConfigureSupervisor(char* configJSON);
@@ -227,10 +319,15 @@ extern char* SentinelPushLogLine(char* core, char* line);
 extern char* SentinelConfigureSingBoxFailover(char* clashAddr, char* groupsJSON);
 extern char* SentinelEnsureSingBoxFailover(char* clashAddr);
 extern char* SentinelStepSingBoxFailover(void);
+extern char* SentinelPrepareSingboxRules(char* configPath, char* workDir, int prefetch);
 extern char* SentinelGetUnifiedTraffic(void);
 extern char* SentinelGetRealtimeTraffic(char* clashAddr);
 extern char* SentinelResetRealtimeTraffic(void);
 extern char* SentinelKickClient(char* clientEmail);
+extern char* SentinelGetUnifiedTrafficDeltas(void);
+extern char* SentinelResetTrafficBaseline(void);
+extern char* SentinelSyncClientTrafficBaseline(char* clientKey);
+extern char* SentinelComputeTrafficDeltas(char* snapshotJson);
 
 #ifdef __cplusplus
 }

@@ -4,9 +4,21 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,21 +30,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xprox.sentinel.theme.*
+import com.xprox.sentinel.ui.designsystem.components.SentinelSwitch
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun ProfileSectionCard(
     title: String,
     icon: ImageVector,
-    accentColor: Color = CyberCyan,
+    accentColor: Color = SentinelTheme.colors.secondary,
     badgeText: String? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
+
     Surface(
-        color = DarkCardElevated.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, CardBorder),
+        color = c.bgSurfaceElevated,
+        shape = RoundedCornerShape(shapes.lg),
+        border = BorderStroke(1.dp, c.border),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -54,9 +70,9 @@ fun ProfileSectionCard(
                     Box(
                         modifier = Modifier
                             .size(26.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(shapes.sm))
                             .background(accentColor.copy(alpha = 0.14f))
-                            .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
+                            .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(shapes.sm)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -83,7 +99,7 @@ fun ProfileSectionCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         color = accentColor.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(shapes.xs),
                         border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.35f))
                     ) {
                         Text(
@@ -111,19 +127,22 @@ fun SentinelSwitchCard(
     subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    accentColor: Color = CyberCyan,
+    accentColor: Color = SentinelTheme.colors.secondary,
     modifier: Modifier = Modifier
 ) {
+    val c = SentinelTheme.colors
+    val shape = RoundedCornerShape(SentinelTheme.shapes.md)
+
     Surface(
-        color = DarkBg.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(12.dp),
+        color = c.bgInput,
+        shape = shape,
         border = BorderStroke(
             1.dp,
-            if (checked) accentColor.copy(alpha = 0.4f) else CardBorder
+            if (checked) accentColor.copy(alpha = 0.45f) else c.border
         ),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .clickable { onCheckedChange(!checked) }
     ) {
         Row(
@@ -136,7 +155,7 @@ fun SentinelSwitchCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = TextWhite,
+                    color = c.textPrimary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -144,22 +163,17 @@ fun SentinelSwitchCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        color = TextGray,
+                        color = c.textSecondary,
                         fontSize = 10.5.sp,
                         lineHeight = 14.sp
                     )
                 }
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Switch(
+            SentinelSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = TextWhite,
-                    checkedTrackColor = accentColor,
-                    uncheckedThumbColor = TextGray,
-                    uncheckedTrackColor = CardBorder
-                )
+                accentColor = accentColor
             )
         }
     }

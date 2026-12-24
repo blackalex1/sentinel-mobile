@@ -82,12 +82,6 @@ object VpnTrafficCounter {
         }
     }
 
-    fun formatBytes(bytes: Long): String {
-        return when {
-            bytes >= 1024 * 1024 * 1024 -> "${DecimalFormat("#.##").format(bytes / (1024.0 * 1024.0 * 1024.0))} GB"
-            bytes >= 1024 * 1024 -> "${DecimalFormat("#.##").format(bytes / (1024.0 * 1024.0))} MB"
-            bytes >= 1024 -> "${DecimalFormat("#.#").format(bytes / 1024.0)} KB"
-            else -> "$bytes B"
-        }
-    }
+    fun formatBytes(bytes: Long): String =
+        com.xprox.sentinel.core.SentinelCore.formatByteSize(bytes)
 }

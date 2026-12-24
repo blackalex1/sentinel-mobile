@@ -1,11 +1,12 @@
 package com.xprox.sentinel.config
 
+import com.xprox.sentinel.config.persistence.XrayProfilePersistence
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import com.xprox.sentinel.config.XrayConfigManager.LocalProxyCredentials
-import com.xprox.sentinel.config.XrayConfigManager.ServerProfile
-import com.xprox.sentinel.service.VpnManagerService
+import com.xprox.sentinel.config.model.LocalProxyCredentials
+import com.xprox.sentinel.config.model.ServerProfile
+import com.xprox.sentinel.service.vpn.VpnManagerService
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

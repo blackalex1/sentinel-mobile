@@ -1,53 +1,63 @@
 package com.xprox.sentinel.ui.screens.profiles
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xprox.sentinel.config.AppRoutingPolicy
+import com.xprox.sentinel.data.InstalledAppEntry
 import com.xprox.sentinel.data.LanguageManager
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.service.VpnManagerService
-import com.xprox.sentinel.theme.*
-import com.xprox.sentinel.ui.components.DoppelrandCard
-import com.xprox.sentinel.ui.screens.AppInfo
-
-private fun reloadVpnIfRunning(context: Context) {
-    if (VpnManagerService.isRunningFlow.value) {
-        val intent = Intent(context, VpnManagerService::class.java).apply {
-            action = VpnManagerService.ACTION_RELOAD_CONFIG
-        }
-        context.startService(intent)
-    }
-}
+import com.xprox.sentinel.service.vpn.VpnServiceController
+import com.xprox.sentinel.ui.designsystem.components.SentinelCard
+import com.xprox.sentinel.ui.designsystem.components.SentinelTextField
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 private fun String.toAppRouteAction(fallback: AppRouteAction): AppRouteAction {
-    return AppRouteAction.values().firstOrNull { it.name.equals(this, ignoreCase = true) } ?: fallback
+    return AppRouteAction.entries.firstOrNull { it.name.equals(this, ignoreCase = true) } ?: fallback
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoutingPanel(
     context: Context,
-    installedApps: List<AppInfo>,
-    filteredApps: List<AppInfo>,
+    installedApps: List<InstalledAppEntry>,
+    filteredApps: List<InstalledAppEntry>,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit
 ) {
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
     val isRu = LanguageManager.currentLanguage.collectAsState().value.code == "ru"
     val allPackages = remember(installedApps) { installedApps.map { it.packageName } }
 
@@ -67,45 +77,47 @@ fun AppRoutingPanel(
 
     fun setAppAction(pkgName: String, action: AppRouteAction) {
         applyState(AppRoutingPolicy.setAppAction(context, pkgName, action.name, allPackages))
-        reloadVpnIfRunning(context)
+        VpnServiceController.reloadConfigIfRunning(context)
     }
 
     fun setAllAppsAction(targetAction: AppRouteAction) {
         applyState(AppRoutingPolicy.setAllAppsAction(context, targetAction.name, allPackages))
-        reloadVpnIfRunning(context)
+        VpnServiceController.reloadConfigIfRunning(context)
     }
 
     val defaultAction = if (isBypassMode) AppRouteAction.PROXY else AppRouteAction.DIRECT
     val proxyCount = appActions.values.count { it == AppRouteAction.PROXY }
     val directCount = appActions.values.count { it == AppRouteAction.DIRECT }
     val blockCount = appActions.values.count { it == AppRouteAction.BLOCK }
+    val pillShape = RoundedCornerShape(shapes.buttonRadius)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = if (isRu) "РАЗДЕЛЬНОЕ ТУННЕЛИРОВАНИЕ ПО ПРИЛОЖЕНИЯМ" else "SPLIT TUNNELING BY APPLICATIONS",
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
-            color = ElectricViolet,
+            color = c.primary,
             fontFamily = FontFamily.Monospace,
             letterSpacing = 1.sp
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Bulk mode & one-tap buttons: All to Proxy / All to Direct
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("profiles.bypass_switch"),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                color = if (isBypassMode) ElectricViolet.copy(alpha = 0.22f) else DarkCardElevated,
-                shape = RoundedCornerShape(10.dp),
+                color = if (isBypassMode) c.primary.copy(alpha = 0.22f) else c.bgSurfaceElevated,
+                shape = pillShape,
                 border = BorderStroke(
                     1.dp,
-                    if (isBypassMode) ElectricViolet else ElectricViolet.copy(alpha = 0.35f)
+                    if (isBypassMode) c.primary else c.primary.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(pillShape)
                     .clickable { setAllAppsAction(AppRouteAction.PROXY) }
             ) {
                 Box(
@@ -116,7 +128,7 @@ fun AppRoutingPanel(
                         text = string("all_apps_proxy"),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isBypassMode) TextWhite else ElectricViolet,
+                        color = if (isBypassMode) c.textPrimary else c.primary,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -125,15 +137,15 @@ fun AppRoutingPanel(
             }
 
             Surface(
-                color = if (!isBypassMode) SecureGreen.copy(alpha = 0.22f) else DarkCardElevated,
-                shape = RoundedCornerShape(10.dp),
+                color = if (!isBypassMode) c.success.copy(alpha = 0.22f) else c.bgSurfaceElevated,
+                shape = pillShape,
                 border = BorderStroke(
                     1.dp,
-                    if (!isBypassMode) SecureGreen else SecureGreen.copy(alpha = 0.35f)
+                    if (!isBypassMode) c.success else c.success.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(pillShape)
                     .clickable { setAllAppsAction(AppRouteAction.DIRECT) }
             ) {
                 Box(
@@ -144,7 +156,7 @@ fun AppRoutingPanel(
                         text = string("all_apps_direct"),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (!isBypassMode) TextWhite else SecureGreen,
+                        color = if (!isBypassMode) c.textPrimary else c.success,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -159,39 +171,27 @@ fun AppRoutingPanel(
         Text(
             text = "$modeLabel • Proxy: $proxyCount • Direct: $directCount$blockSuffix",
             fontSize = 10.sp,
-            color = TextGray,
+            color = c.textMuted,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        // Cyber search bar
-        OutlinedTextField(
+        SentinelTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
-            placeholder = { Text(text = string("search_apps"), color = TextGray, fontSize = 12.sp) },
-            singleLine = true,
-            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, color = TextWhite, fontFamily = FontFamily.Monospace),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = TextWhite,
-                unfocusedTextColor = TextWhite,
-                focusedBorderColor = CyberCyan,
-                unfocusedBorderColor = CardBorder,
-                focusedContainerColor = DarkCardElevated,
-                unfocusedContainerColor = DarkCardElevated,
-                cursorColor = CyberCyan
-            ),
+            label = string("search_apps"),
+            accentColor = c.secondary,
+            useMonospace = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            shape = RoundedCornerShape(10.dp)
+                .padding(bottom = 12.dp)
         )
 
-        // Double-Bezel List Container
-        DoppelrandCard(
+        SentinelCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            borderColor = ElectricViolet.copy(alpha = 0.35f),
+            borderColor = c.primary.copy(alpha = 0.35f),
             contentPadding = PaddingValues(4.dp)
         ) {
             LazyColumn(
@@ -202,17 +202,21 @@ fun AppRoutingPanel(
                 if (installedApps.isEmpty()) {
                     item {
                         Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = CyberCyan)
+                            CircularProgressIndicator(color = c.secondary)
                         }
                     }
                 } else if (filteredApps.isEmpty()) {
                     item {
                         Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(text = string("nothing_found"), color = TextGray, fontSize = 13.sp)
+                            Text(text = string("nothing_found"), color = c.textMuted, fontSize = 13.sp)
                         }
                     }
                 } else {
-                    items(filteredApps, key = { it.packageName }) { app ->
+                    items(
+                        items = filteredApps,
+                        key = { it.packageName },
+                        contentType = { "app_routing_row" }
+                    ) { app ->
                         val action = appActions[app.packageName] ?: defaultAction
                         AppRoutingRow(
                             app = app,

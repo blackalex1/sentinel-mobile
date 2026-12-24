@@ -1,11 +1,14 @@
 package com.xprox.sentinel.ui.components
+import com.xprox.sentinel.config.model.ServerProfile
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,26 +25,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,35 +55,36 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.xprox.sentinel.config.XrayConfigManager
+import com.xprox.sentinel.core.SentinelCore
 import com.xprox.sentinel.data.LanguageManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.CardBorder
-import com.xprox.sentinel.theme.DarkBg
-import com.xprox.sentinel.theme.DarkCard
-import com.xprox.sentinel.theme.DarkCardElevated
-import com.xprox.sentinel.theme.DoppelrandShellBg
-import com.xprox.sentinel.theme.ElectricViolet
-import com.xprox.sentinel.theme.TextGray
-import com.xprox.sentinel.theme.TextSecondary
-import com.xprox.sentinel.theme.TextWhite
 import com.xprox.sentinel.ui.components.serverprofile.DirectModeBanner
 import com.xprox.sentinel.ui.components.serverprofile.ProfileAuthSection
 import com.xprox.sentinel.ui.components.serverprofile.ProfileSchemaAdapter
 import com.xprox.sentinel.ui.components.serverprofile.ProfileSectionCard
 import com.xprox.sentinel.ui.components.serverprofile.ProfileTransportSection
 import com.xprox.sentinel.ui.components.serverprofile.RealitySpecificFields
-import com.xprox.sentinel.ui.components.serverprofile.SentinelDropdownField
-import com.xprox.sentinel.ui.components.serverprofile.SentinelTextField
 import com.xprox.sentinel.ui.components.serverprofile.ServerProfileFormState
 import com.xprox.sentinel.ui.components.serverprofile.TlsRealitySettingsFields
 import com.xprox.sentinel.ui.components.serverprofile.rememberServerProfileFormState
+import com.xprox.sentinel.ui.designsystem.components.SentinelButton
+import com.xprox.sentinel.ui.designsystem.components.SentinelButtonSize
+import com.xprox.sentinel.ui.designsystem.components.SentinelButtonVariant
+import com.xprox.sentinel.ui.designsystem.components.SentinelCard
+import com.xprox.sentinel.ui.designsystem.components.SentinelDropdownField
+import com.xprox.sentinel.ui.designsystem.components.SentinelTextField
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun ServerProfileDialog(
-    profile: XrayConfigManager.ServerProfile?,
+    profile: ServerProfile?,
     onDismiss: () -> Unit,
-    onConfirm: (XrayConfigManager.ServerProfile) -> Unit
+    onConfirm: (ServerProfile) -> Unit
 ) {
+    val c = SentinelTheme.colors
     val currentLang by LanguageManager.currentLanguage.collectAsState()
     val isRu = currentLang.code == "ru"
     val schema = remember(currentLang.code) { ProfileSchemaAdapter.loadSchema(currentLang.code) }
@@ -88,75 +94,65 @@ fun ServerProfileDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            color = DoppelrandShellBg,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.2.dp, state.protoColor.copy(alpha = 0.45f)),
+        SentinelCard(
+            highlightColor = state.protoColor,
+            isHighlighted = true,
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 720.dp)
                 .imePadding()
         ) {
-            Surface(
-                color = DarkCard,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, CardBorder),
-                modifier = Modifier
-                    .padding(6.dp)
-                    .fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    DialogHeaderBar(state = state, isEditing = profile != null, onDismiss = onDismiss)
-                    HorizontalDivider(color = CardBorder, thickness = 1.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                DialogHeaderBar(state = state, isEditing = profile != null, onDismiss = onDismiss)
+                HorizontalDivider(color = c.border, thickness = 1.dp)
 
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                ) {
+                    ProfileSectionCard(
+                        title = if (isRu) "Профиль и Протокол" else "Profile & Protocol",
+                        icon = Icons.Default.Dns,
+                        accentColor = state.protoColor,
+                        badgeText = state.type.uppercase()
                     ) {
-                        ProfileSectionCard(
-                            title = if (isRu) "Профиль и Протокол" else "Profile & Protocol",
-                            icon = Icons.Default.Dns,
-                            accentColor = state.protoColor,
-                            badgeText = state.type.uppercase()
-                        ) {
-                            SentinelTextField(
-                                value = state.name,
-                                onValueChange = { state.name = it },
-                                label = string("profile_name"),
-                                placeholder = if (isRu) "Например: Мой сервер" else "e.g. My Server",
-                                accentColor = state.protoColor
-                            )
+                        SentinelTextField(
+                            value = state.name,
+                            onValueChange = { state.name = it },
+                            label = string("profile_name"),
+                            placeholder = if (isRu) "Например: Мой сервер" else "e.g. My Server",
+                            accentColor = state.protoColor
+                        )
 
-                            SentinelDropdownField(
-                                label = if (isRu) "Протокол" else "Protocol",
-                                selectedValue = state.type.uppercase(),
-                                options = state.protocolOptions,
-                                onSelect = state::selectProtocol,
-                                icon = Icons.Default.Hub,
-                                accentColor = state.protoColor
-                            )
-                        }
-
-                        if (state.isDirect) {
-                            DirectModeBanner(isRu = isRu)
-                        } else {
-                            ProfileAuthSection(state = state, isRu = isRu)
-                            ProfileTransportSection(state = state, isRu = isRu)
-                            ProfileSecuritySection(state = state, isRu = isRu)
-                        }
+                        SentinelDropdownField(
+                            label = if (isRu) "Протокол" else "Protocol",
+                            selectedValue = state.type.uppercase(),
+                            options = state.protocolOptions,
+                            onSelect = state::selectProtocol,
+                            icon = Icons.Default.Hub,
+                            accentColor = state.protoColor
+                        )
                     }
 
-                    HorizontalDivider(color = CardBorder, thickness = 1.dp)
-                    DialogFooterBar(
-                        state = state,
-                        onDismiss = onDismiss,
-                        onSave = { state.buildServerProfileOrNull()?.let(onConfirm) }
-                    )
+                    if (state.isDirect) {
+                        DirectModeBanner(isRu = isRu)
+                    } else {
+                        ProfileAuthSection(state = state, isRu = isRu)
+                        ProfileTransportSection(state = state, isRu = isRu)
+                        ProfileSecuritySection(state = state, isRu = isRu)
+                    }
                 }
+
+                HorizontalDivider(color = c.border, thickness = 1.dp)
+                DialogFooterBar(
+                    onDismiss = onDismiss,
+                    onSave = { state.buildServerProfileOrNull()?.let(onConfirm) }
+                )
             }
         }
     }
@@ -168,10 +164,13 @@ private fun DialogHeaderBar(
     isEditing: Boolean,
     onDismiss: () -> Unit
 ) {
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(DarkCardElevated.copy(alpha = 0.7f))
+            .background(c.bgSurfaceElevated.copy(alpha = 0.7f))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -183,9 +182,9 @@ private fun DialogHeaderBar(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(shapes.sm))
                     .background(state.protoColor.copy(alpha = 0.16f))
-                    .border(1.dp, state.protoColor.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
+                    .border(1.dp, state.protoColor.copy(alpha = 0.45f), RoundedCornerShape(shapes.sm)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -201,14 +200,14 @@ private fun DialogHeaderBar(
                     text = if (!isEditing) string("profile_dialog_add_title") else string("profile_dialog_edit_title"),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextWhite,
+                    color = c.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Surface(
                     color = state.protoColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(5.dp),
+                    shape = RoundedCornerShape(shapes.badgeRadius),
                     border = BorderStroke(0.7.dp, state.protoColor.copy(alpha = 0.35f))
                 ) {
                     Text(
@@ -229,7 +228,7 @@ private fun DialogHeaderBar(
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = string("cancel"),
-                tint = TextGray,
+                tint = c.textMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -243,6 +242,7 @@ private fun ProfileSecuritySection(
 ) {
     if (state.isShadowsocks || state.isSocks) return
 
+    val c = SentinelTheme.colors
     val cap = state.capability
     val activeEngine = state.activeEngine
     val formValues = state.formValues
@@ -252,7 +252,7 @@ private fun ProfileSecuritySection(
     ProfileSectionCard(
         title = if (isRu) "Безопасность и Шифрование" else "Security & Encryption",
         icon = Icons.Default.Security,
-        accentColor = ElectricViolet,
+        accentColor = c.primary,
         badgeText = secLower.uppercase()
     ) {
         if (!state.isHysteria2) {
@@ -262,7 +262,7 @@ private fun ProfileSecuritySection(
                 options = state.securityOptions,
                 onSelect = { state.security = it },
                 icon = Icons.Default.Lock,
-                accentColor = ElectricViolet
+                accentColor = c.primary
             )
         }
 
@@ -272,9 +272,13 @@ private fun ProfileSecuritySection(
                 onValueChange = { state.sni = it },
                 label = ProfileSchemaAdapter.labelFor(cap, "sni", string("sni_label")),
                 placeholder = ProfileSchemaAdapter.placeholderFor(cap, "sni", "www.microsoft.com"),
-                accentColor = ElectricViolet,
+                accentColor = c.primary,
                 useMonospace = true
             )
+
+            val schemaEngine = if (state.isHysteria2) "xray-core" else activeEngine
+            val allowPinnedSha256 = secLower == "tls" &&
+                ProfileSchemaAdapter.isFieldVisible(cap, "pinnedPeerCertSha256", schemaEngine, formValues)
 
             TlsRealitySettingsFields(
                 fp = state.fp,
@@ -289,10 +293,34 @@ private fun ProfileSecuritySection(
                 isRu = isRu,
                 showFingerprint = !state.isHysteria2 && ProfileSchemaAdapter.isFieldVisible(cap, "fingerprint", activeEngine, formValues),
                 showAlpn = secLower == "tls" || state.alpn.isNotBlank(),
-                showAllowInsecure = secLower == "tls" || state.allowInsecure
+                showAllowInsecure = ProfileSchemaAdapter.isFieldVisible(cap, "allowInsecure", schemaEngine, formValues)
             )
 
-            if (state.isHysteria2 && ProfileSchemaAdapter.isFieldVisible(cap, "pinnedPeerCertSha256", activeEngine, formValues)) {
+            if (state.allowInsecure && state.pinnedPeerCertSha256.isBlank() && secLower == "tls") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = c.warning.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, c.warning.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = if (isRu) {
+                            "Обнаружен устаревший флаг allowInsecure без SHA-256 закрепления. Нажмите кнопку ниже, чтобы получить отпечаток сертификата и заменить allowInsecure."
+                        } else {
+                            "Legacy allowInsecure flag detected without SHA-256 pinning. Fetch the server certificate pin below to migrate away from allowInsecure."
+                        },
+                        color = c.warning,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            if (allowPinnedSha256) {
+                val context = LocalContext.current
+                val coroutineScope = rememberCoroutineScope()
+                var isFetchingPin by remember { mutableStateOf(false) }
+
                 SentinelTextField(
                     value = state.pinnedPeerCertSha256,
                     onValueChange = { state.pinnedPeerCertSha256 = it },
@@ -302,8 +330,59 @@ private fun ProfileSecuritySection(
                         "Pinned SHA256 Fingerprint"
                     ),
                     placeholder = "SHA256 Fingerprint",
-                    accentColor = ElectricViolet,
+                    accentColor = c.primary,
                     useMonospace = true
+                )
+
+                SentinelButton(
+                    text = when {
+                        isFetchingPin -> if (isRu) "Получение отпечатка..." else "Fetching PIN..."
+                        isRu -> "Получить SHA-256 с сервера"
+                        else -> "Fetch Server SHA-256 Pin"
+                    },
+                    onClick = {
+                        val host = state.address.trim()
+                        val port = state.portStr.toIntOrNull() ?: 443
+                        if (host.isEmpty()) {
+                            Toast.makeText(
+                                context,
+                                if (isRu) "Сначала укажите адрес сервера" else "Enter server address first",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            return@SentinelButton
+                        }
+                        isFetchingPin = true
+                        coroutineScope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                SentinelCore.fetchCertPinSha256(
+                                    address = host,
+                                    port = port,
+                                    sni = state.sni.trim()
+                                )
+                            }
+                            isFetchingPin = false
+                            if (res.success && res.pinSha256.isNotBlank()) {
+                                state.pinnedPeerCertSha256 = res.pinSha256
+                                state.allowInsecure = false
+                                Toast.makeText(
+                                    context,
+                                    if (isRu) "Отпечаток сертификата получен" else "Certificate pin fetched",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    res.error ?: if (isRu) "Не удалось получить сертификат" else "Failed to fetch certificate",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    enabled = !isFetchingPin,
+                    variant = SentinelButtonVariant.Secondary,
+                    size = SentinelButtonSize.Small,
+                    leadingIcon = Icons.Default.Download,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -325,59 +404,34 @@ private fun ProfileSecuritySection(
 
 @Composable
 private fun DialogFooterBar(
-    state: ServerProfileFormState,
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
+    val c = SentinelTheme.colors
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(DarkCardElevated.copy(alpha = 0.5f))
+            .background(c.bgSurfaceElevated.copy(alpha = 0.5f))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        OutlinedButton(
+        SentinelButton(
+            text = string("cancel"),
             onClick = onDismiss,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, CardBorder),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
-            modifier = Modifier
-                .weight(0.38f)
-                .height(46.dp)
-        ) {
-            Text(
-                text = string("cancel"),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
+            variant = SentinelButtonVariant.Ghost,
+            size = SentinelButtonSize.Large,
+            modifier = Modifier.weight(0.38f)
+        )
 
-        Button(
+        SentinelButton(
+            text = string("save_changes"),
             onClick = onSave,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = state.protoColor,
-                contentColor = DarkBg
-            ),
-            modifier = Modifier
-                .weight(0.62f)
-                .height(46.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = string("save_changes"),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+            variant = SentinelButtonVariant.Primary,
+            size = SentinelButtonSize.Large,
+            leadingIcon = Icons.Default.Check,
+            modifier = Modifier.weight(0.62f)
+        )
     }
 }

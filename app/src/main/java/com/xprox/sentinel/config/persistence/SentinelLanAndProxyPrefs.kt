@@ -1,11 +1,18 @@
 package com.xprox.sentinel.config.persistence
+import com.xprox.sentinel.config.model.ServerProfile
 
 import android.content.Context
-import android.util.Base64
 import android.util.Log
 import com.xprox.sentinel.config.XrayConfigManager
-import org.json.JSONArray
-import org.json.JSONObject
+import java.util.Base64
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 internal object SentinelLanAndProxyPrefs {
     private const val TAG = "XrayProfilePersistence"
@@ -31,8 +38,12 @@ internal object SentinelLanAndProxyPrefs {
     private const val KEY_CHAIN_ENABLED = "xray_chain_enabled"
     private const val KEY_CHAIN_PROFILE_IDS = "xray_chain_profile_ids"
 
-    fun saveLanSharing(context: Context, enabled: Boolean) =
-        SentinelPrefsStore.getEncryptedPrefs(context).edit().putBoolean(KEY_LAN_SHARING, enabled).apply()
+    fun saveLanSharing(context: Context, enabled: Boolean) {
+        val prefs = SentinelPrefsStore.getEncryptedPrefs(context)
+        if (prefs.contains(KEY_LAN_SHARING) && prefs.getBoolean(KEY_LAN_SHARING, false) == enabled) return
+        prefs.edit().putBoolean(KEY_LAN_SHARING, enabled).apply()
+        SentinelPrefsStore.notifyUpdate()
+    }
 
     fun loadLanSharing(context: Context): Boolean =
         SentinelPrefsStore.getEncryptedPrefs(context).getBoolean(KEY_LAN_SHARING, false)
@@ -172,24 +183,25 @@ internal object SentinelLanAndProxyPrefs {
     fun savePairedDevice(context: Context, token: String, masterKeyBase64: String, clientName: String) {
         val prefs = SentinelPrefsStore.getEncryptedPrefs(context)
         val existingJson = prefs.getString(KEY_PAIRED_DEVICES, null)
-        val array = if (!existingJson.isNullOrEmpty()) {
-            try { JSONArray(existingJson) } catch (_: Exception) { JSONArray() }
+        val existingItems = if (!existingJson.isNullOrEmpty()) {
+            try { Json.parseToJsonElement(existingJson).jsonArray } catch (_: Exception) { JsonArray(emptyList()) }
         } else {
-            JSONArray()
+            JsonArray(emptyList())
         }
 
-        val newArray = JSONArray()
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            if (obj.optString("token") != token) newArray.put(obj)
-        }
-        newArray.put(JSONObject().apply {
+        val updatedList = existingItems.mapNotNull { elem ->
+            val obj = (elem as? JsonObject) ?: return@mapNotNull null
+            val t = (obj["token"] as? JsonPrimitive)?.content
+            if (t != token) obj else null
+        }.toMutableList()
+
+        updatedList.add(buildJsonObject {
             put("token", token)
             put("key", masterKeyBase64)
             put("clientName", clientName)
             put("pairedAt", System.currentTimeMillis())
         })
-        prefs.edit().putString(KEY_PAIRED_DEVICES, newArray.toString()).apply()
+        prefs.edit().putString(KEY_PAIRED_DEVICES, JsonArray(updatedList).toString()).apply()
         SentinelPrefsStore.notifyUpdate()
     }
 
@@ -197,12 +209,13 @@ internal object SentinelLanAndProxyPrefs {
         val prefs = SentinelPrefsStore.getEncryptedPrefs(context)
         val existingJson = prefs.getString(KEY_PAIRED_DEVICES, null) ?: return null
         return try {
-            val array = JSONArray(existingJson)
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
-                if (obj.optString("token") == token) {
-                    val keyBase64 = obj.optString("key")
-                    if (keyBase64.isNotEmpty()) return Base64.decode(keyBase64, Base64.NO_WRAP)
+            val array = Json.parseToJsonElement(existingJson).jsonArray
+            for (elem in array) {
+                val obj = (elem as? JsonObject) ?: continue
+                val t = (obj["token"] as? JsonPrimitive)?.content
+                if (t == token) {
+                    val keyBase64 = (obj["key"] as? JsonPrimitive)?.content
+                    if (!keyBase64.isNullOrEmpty()) return Base64.getDecoder().decode(keyBase64)
                 }
             }
             null
@@ -216,13 +229,12 @@ internal object SentinelLanAndProxyPrefs {
         val prefs = SentinelPrefsStore.getEncryptedPrefs(context)
         val existingJson = prefs.getString(KEY_PAIRED_DEVICES, null) ?: return
         try {
-            val array = JSONArray(existingJson)
-            val newArray = JSONArray()
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
-                if (obj.optString("token") != token) newArray.put(obj)
+            val array = Json.parseToJsonElement(existingJson).jsonArray
+            val filtered = array.filter { elem ->
+                val obj = elem as? JsonObject ?: return@filter false
+                (obj["token"] as? JsonPrimitive)?.content != token
             }
-            prefs.edit().putString(KEY_PAIRED_DEVICES, newArray.toString()).apply()
+            prefs.edit().putString(KEY_PAIRED_DEVICES, JsonArray(filtered).toString()).apply()
             SentinelPrefsStore.notifyUpdate()
         } catch (e: Exception) {
             Log.e(TAG, "Error removing paired device", e)
@@ -241,24 +253,23 @@ internal object SentinelLanAndProxyPrefs {
         val jsonStr = SentinelPrefsStore.getEncryptedPrefs(context).getString(KEY_CHAIN_PROFILE_IDS, null)
             ?: return emptyList()
         return try {
-            val array = JSONArray(jsonStr)
-            (0 until array.length()).mapNotNull { array.optString(it, "").takeIf { id -> id.isNotEmpty() } }
+            val array = Json.parseToJsonElement(jsonStr).jsonArray
+            array.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { id -> id.isNotEmpty() } }
         } catch (_: Exception) {
             emptyList()
         }
     }
 
     fun saveChainProfileIds(context: Context, ids: List<String>) {
-        val array = JSONArray()
-        ids.forEach { array.put(it) }
+        val array = JsonArray(ids.map { JsonPrimitive(it) })
         SentinelPrefsStore.getEncryptedPrefs(context).edit().putString(KEY_CHAIN_PROFILE_IDS, array.toString()).apply()
         SentinelPrefsStore.notifyUpdate()
     }
 
     fun resolveChainProfiles(
         context: Context,
-        loadProfilesFn: (Context) -> List<XrayConfigManager.ServerProfile>
-    ): List<XrayConfigManager.ServerProfile> {
+        loadProfilesFn: (Context) -> List<ServerProfile>
+    ): List<ServerProfile> {
         val ids = loadChainProfileIds(context)
         if (ids.size < 2) return emptyList()
         val profileMap = loadProfilesFn(context).associateBy { it.id }

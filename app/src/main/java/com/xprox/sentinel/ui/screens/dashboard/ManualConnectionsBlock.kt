@@ -1,109 +1,123 @@
 package com.xprox.sentinel.ui.screens.dashboard
+import com.xprox.sentinel.config.model.ServerProfile
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xprox.sentinel.config.XrayConfigManager
-import com.xprox.sentinel.theme.*
 import com.xprox.sentinel.ui.components.ServerProfileCard
+import com.xprox.sentinel.ui.components.profile.ProfileCardActions
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
-@Composable
-fun ManualConnectionsBlock(
-    manualProfiles: List<XrayConfigManager.ServerProfile>,
-    activeProfile: XrayConfigManager.ServerProfile,
+fun LazyListScope.manualConnectionsItems(
+    manualProfiles: List<ServerProfile>,
+    activeProfileId: String,
     pingingProfiles: Map<String, Boolean>,
     profilePings: Map<String, Int?>,
     isRu: Boolean,
-    onSelect: (XrayConfigManager.ServerProfile) -> Unit,
-    onEdit: (XrayConfigManager.ServerProfile) -> Unit,
-    onDelete: (XrayConfigManager.ServerProfile) -> Unit,
-    onClone: (XrayConfigManager.ServerProfile) -> Unit,
-    onExport: (XrayConfigManager.ServerProfile) -> Unit,
-    onPing: (XrayConfigManager.ServerProfile) -> Unit,
-    onPingAll: () -> Unit
+    actions: ProfileCardActions,
+    onPingAll: () -> Unit,
+    showSourceBadges: Boolean = false
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    item(key = "manual_connections_header", contentType = "manual_header") {
+        val c = SentinelTheme.colors
+        val shapes = SentinelTheme.shapes
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = if (isRu) "ДОСТУПНЫЕ ПОДКЛЮЧЕНИЯ (${manualProfiles.size})" else "AVAILABLE PROFILES (${manualProfiles.size})",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = ElectricViolet,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
-            )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = c.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isRu) "МОИ ПОДКЛЮЧЕНИЯ (${manualProfiles.size})" else "MY CONNECTIONS (${manualProfiles.size})",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.primary,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Test All Pings Quick Pill
-            Surface(
-                color = CyberCyan.copy(alpha = 0.10f),
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(0.8.dp, CyberCyan.copy(alpha = 0.35f)),
+            val badgeRadius = shapes.badgeRadius
+            val shape = remember(badgeRadius) { RoundedCornerShape(badgeRadius) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onPingAll() }
+                    .background(c.secondary.copy(alpha = 0.12f), shape)
+                    .border(0.8.dp, c.secondary.copy(alpha = 0.35f), shape)
+                    .clickable(onClick = onPingAll)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Speed,
-                        contentDescription = "Test Pings",
-                        tint = CyberCyan,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isRu) "ТЕСТ ПИНГА" else "TEST PINGS",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Speed,
+                    contentDescription = "Test Pings",
+                    tint = c.secondary,
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (isRu) "ТЕСТ ПИНГА" else "TEST PINGS",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.secondary,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
+    }
 
-        manualProfiles.forEach { profile ->
-            val isSelected = profile.id == activeProfile.id
-            val isPinging = pingingProfiles[profile.id] ?: false
-            val customPing = profilePings[profile.id]
-            ServerProfileCard(
-                profile = profile,
-                isSelected = isSelected,
-                onSelect = { onSelect(profile) },
-                onEdit = { onEdit(profile) },
-                onDelete = { onDelete(profile) },
-                onClone = { onClone(profile) },
-                onExport = { onExport(profile) },
-                pingMs = customPing,
-                isPinging = isPinging,
-                onPingClick = { onPing(profile) }
-            )
-        }
+    items(
+        items = manualProfiles,
+        key = { "manual_${it.id}" },
+        contentType = { "profile_card" }
+    ) { profile ->
+        ServerProfileCard(
+            profile = profile,
+            isSelected = profile.id == activeProfileId,
+            actions = actions,
+            pingMs = profilePings[profile.id],
+            isPinging = pingingProfiles[profile.id] ?: false,
+            showSourceBadge = showSourceBadges,
+            isRu = isRu
+        )
     }
 }

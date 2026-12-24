@@ -1,4 +1,5 @@
 package com.xprox.sentinel.config.persistence
+import com.xprox.sentinel.config.model.ServerProfile
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -44,9 +45,7 @@ internal object SentinelPrefsStore {
                 val prefs = if (!AndroidKeyStoreAead.isAndroidRuntime()) {
                     context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 } else {
-                    DataStoreEncryptedPrefs.getInstance(context, PREFS_NAME).also { dsPrefs ->
-                        LegacyEncryptedPrefsMigrator.migrateIfNeeded(context, dsPrefs, PREFS_NAME)
-                    }
+                    DataStoreEncryptedPrefs.getInstance(context, PREFS_NAME)
                 }
                 cachedPrefs = prefs
                 prefs
@@ -78,9 +77,9 @@ internal object SentinelPrefsStore {
     }
 
     fun resolveActiveProfileFromList(
-        profiles: List<XrayConfigManager.ServerProfile>,
+        profiles: List<ServerProfile>,
         activeId: String?
-    ): XrayConfigManager.ServerProfile? {
+    ): ServerProfile? {
         if (profiles.isEmpty()) return null
         profiles.firstOrNull { it.id == activeId }?.let { return it }
         profiles.firstOrNull { it.type.uppercase() != "DIRECT" }?.let { return it }

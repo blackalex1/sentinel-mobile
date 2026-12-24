@@ -25,9 +25,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,22 +42,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xprox.sentinel.config.XrayNetworkUtils
+import com.xprox.sentinel.config.model.RoutingTableRule
 import com.xprox.sentinel.core.SentinelCore
+import com.xprox.sentinel.core.models.RoutingRuleValidationRequest
 import com.xprox.sentinel.data.LanguageManager
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.CardBorder
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.DarkCardElevated
-import com.xprox.sentinel.theme.ElectricViolet
-import com.xprox.sentinel.theme.SecureGreen
-import com.xprox.sentinel.theme.TextGray
-import com.xprox.sentinel.theme.TextWhite
-import com.xprox.sentinel.theme.WarningRose
-import com.xprox.sentinel.ui.components.DoppelrandCard
+import com.xprox.sentinel.ui.designsystem.components.SentinelCard
+import com.xprox.sentinel.ui.designsystem.components.SentinelTextField
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun NetworkRoutingPanel(
     context: Context,
+    tableRules: List<RoutingTableRule>,
+    onTableRulesChanged: (List<RoutingTableRule>) -> Unit,
     customDirectRules: List<String>,
     customProxyRules: List<String>,
     customBlockRules: List<String>,
@@ -73,10 +69,11 @@ fun NetworkRoutingPanel(
     onGeoIpRuleRemove: (rule: String) -> Unit,
     onGeoSiteRuleRemove: (rule: String) -> Unit
 ) {
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
     val isRu = LanguageManager.currentLanguage.collectAsState().value.code == "ru"
     var selectedTarget by remember { mutableStateOf("Direct") }
     var customInputText by remember { mutableStateOf("") }
-    var tableRules by remember { mutableStateOf(loadSavedRoutingTableRules(context, isRu)) }
 
     LazyColumn(
         modifier = Modifier
@@ -88,33 +85,30 @@ fun NetworkRoutingPanel(
             RoutingTablePriorityCard(
                 tableRules = tableRules,
                 isRu = isRu,
-                onRulesChanged = { updated ->
-                    tableRules = updated
-                    persistRoutingTableRules(context, updated)
-                }
+                onRulesChanged = onTableRulesChanged
             )
         }
 
         item {
-            DoppelrandCard(
+            SentinelCard(
                 modifier = Modifier.fillMaxWidth(),
-                borderColor = CyberCyan.copy(alpha = 0.35f),
+                borderColor = c.secondary.copy(alpha = 0.35f),
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Text(
                     text = "ПОЛЬЗОВАТЕЛЬСКИЕ ПРАВИЛА (DOMAINS / IPS)",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
+                    color = c.secondary,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 0.5.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Surface(
-                    color = DarkCardElevated,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.5.dp, CardBorder),
+                    color = c.bgSurfaceElevated,
+                    shape = RoundedCornerShape(shapes.md),
+                    border = BorderStroke(0.5.dp, c.border),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
@@ -127,9 +121,9 @@ fun NetworkRoutingPanel(
                         ).forEach { (targetKey, targetLabel) ->
                             val isSelected = selectedTarget == targetKey
                             val targetColor = when (targetKey) {
-                                "Direct" -> SecureGreen
-                                "Proxy" -> ElectricViolet
-                                else -> WarningRose
+                                "Direct" -> c.success
+                                "Proxy" -> c.primary
+                                else -> c.danger
                             }
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -137,13 +131,13 @@ fun NetworkRoutingPanel(
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .padding(2.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(shapes.sm))
                                     .background(if (isSelected) targetColor else Color.Transparent)
                                     .clickable { selectedTarget = targetKey }
                             ) {
                                 Text(
                                     text = targetLabel,
-                                    color = if (isSelected) TextWhite else TextWhite.copy(alpha = 0.7f),
+                                    color = if (isSelected) c.onPrimary else c.textSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
@@ -162,21 +156,12 @@ fun NetworkRoutingPanel(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
+                    SentinelTextField(
                         value = customInputText,
                         onValueChange = { customInputText = it },
-                        placeholder = { Text(text = string("add_custom_domain_or_ip"), color = TextGray, fontSize = 11.sp) },
-                        singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, color = TextWhite, fontFamily = FontFamily.Monospace),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = TextWhite,
-                            unfocusedTextColor = TextWhite,
-                            focusedBorderColor = CyberCyan,
-                            unfocusedBorderColor = CardBorder,
-                            focusedContainerColor = DarkCardElevated,
-                            unfocusedContainerColor = DarkCardElevated
-                        ),
-                        shape = RoundedCornerShape(10.dp),
+                        label = string("add_custom_domain_or_ip"),
+                        accentColor = c.secondary,
+                        useMonospace = true,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -187,20 +172,39 @@ fun NetworkRoutingPanel(
                             val rule = customInputText.trim()
                             if (rule.isNotBlank()) {
                                 val (isValid, errorMsg) = SentinelCore.validateRuleOrConfig(rule)
-                                if (isValid) {
-                                    onAddCustomRule(selectedTarget, rule)
-                                    customInputText = ""
-                                } else {
+                                if (!isValid) {
                                     Toast.makeText(context, "Ошибка валидации правила: $errorMsg", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val isIpLike = XrayNetworkUtils.isIpOrGeoIpMatcher(rule)
+                                    val req = RoutingRuleValidationRequest(
+                                        outboundTag = selectedTarget.lowercase(),
+                                        domains = if (isIpLike) emptyList() else listOf(rule),
+                                        ips = if (isIpLike) listOf(rule) else emptyList(),
+                                        lang = if (isRu) "ru" else "en"
+                                    )
+                                    val ruleVerdict = SentinelCore.validateRoutingRule(req)
+                                    if (!ruleVerdict.valid) {
+                                        Toast.makeText(context, ruleVerdict.error ?: errorMsg, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val normalized = ruleVerdict.normalizedDomains.firstOrNull()
+                                            ?: ruleVerdict.normalizedIps.firstOrNull()
+                                            ?: rule
+                                        onAddCustomRule(selectedTarget, normalized)
+                                        customInputText = ""
+                                    }
                                 }
                             }
                         },
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(CyberCyan)
+                            .clip(RoundedCornerShape(shapes.buttonRadius))
+                            .background(c.secondary)
                     ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = "Add Rule", tint = TextWhite)
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add Rule",
+                            tint = c.onPrimary
+                        )
                     }
                 }
 
@@ -209,21 +213,21 @@ fun NetworkRoutingPanel(
                 CustomRulesChipGroup(
                     title = "${string("custom_target_direct")} (${customDirectRules.size})",
                     rules = customDirectRules,
-                    chipColor = SecureGreen,
+                    chipColor = c.success,
                     onRemove = { onRemoveCustomRule("Direct", it) }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 CustomRulesChipGroup(
                     title = "${string("custom_target_proxy")} (${customProxyRules.size})",
                     rules = customProxyRules,
-                    chipColor = ElectricViolet,
+                    chipColor = c.primary,
                     onRemove = { onRemoveCustomRule("Proxy", it) }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 CustomRulesChipGroup(
                     title = "${string("custom_target_block")} (${customBlockRules.size})",
                     rules = customBlockRules,
-                    chipColor = WarningRose,
+                    chipColor = c.danger,
                     onRemove = { onRemoveCustomRule("Block", it) }
                 )
             }
@@ -239,6 +243,7 @@ private fun CustomRulesChipGroup(
     onRemove: (String) -> Unit
 ) {
     if (rules.isEmpty()) return
+    val c = SentinelTheme.colors
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -254,7 +259,7 @@ private fun CustomRulesChipGroup(
             rules.forEach { rule ->
                 Surface(
                     color = chipColor.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(SentinelTheme.shapes.sm),
                     border = BorderStroke(0.5.dp, chipColor.copy(alpha = 0.4f))
                 ) {
                     Row(
@@ -263,7 +268,7 @@ private fun CustomRulesChipGroup(
                     ) {
                         Text(
                             text = rule,
-                            color = TextWhite,
+                            color = c.textPrimary,
                             fontSize = 10.5.sp,
                             fontFamily = FontFamily.Monospace
                         )

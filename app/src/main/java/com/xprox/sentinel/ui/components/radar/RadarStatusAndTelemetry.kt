@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,19 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xprox.sentinel.data.LanguageManager
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.service.VpnConnectionStatus
-import com.xprox.sentinel.service.VpnPhase
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.DarkCardElevated
-import com.xprox.sentinel.theme.DoppelrandShellBorder
-import com.xprox.sentinel.theme.ElectricViolet
-import com.xprox.sentinel.theme.SecureGreen
-import com.xprox.sentinel.theme.TextGray
-import com.xprox.sentinel.theme.TextSecondary
-import com.xprox.sentinel.theme.TextWhite
-import com.xprox.sentinel.theme.WarningAmber
-import com.xprox.sentinel.theme.WarningRose
-import com.xprox.sentinel.ui.components.DoppelrandCard
+import com.xprox.sentinel.service.vpn.VpnConnectionStatus
+import com.xprox.sentinel.service.vpn.VpnPhase
+import com.xprox.sentinel.ui.designsystem.components.SentinelCard
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
+import com.xprox.sentinel.ui.designsystem.tokens.SentinelSurfaceStyle
 
 @Composable
 internal fun RadarStatusPillAndStages(
@@ -65,13 +58,16 @@ internal fun RadarStatusPillAndStages(
     isError: Boolean,
     connectionStatus: VpnConnectionStatus
 ) {
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
+    val isObsidian = SentinelTheme.surface.style == SentinelSurfaceStyle.ObsidianGlass
     val isRu = LanguageManager.currentLanguage.collectAsState().value.code == "ru"
     val statusColor = when {
-        isRunning -> SecureGreen
-        connectionStatus.phase == VpnPhase.STARTING_EXIT -> CyberCyan
-        isConnecting -> WarningAmber
-        isError -> WarningRose
-        else -> ElectricViolet
+        isRunning -> c.success
+        connectionStatus.phase == VpnPhase.STARTING_EXIT -> c.secondary
+        isConnecting -> c.warning
+        isError -> c.danger
+        else -> if (isObsidian) c.accent else c.primary
     }
     val statusText = when {
         isRunning -> string("shield_active")
@@ -87,27 +83,34 @@ internal fun RadarStatusPillAndStages(
     }
 
     Surface(
-        color = statusColor.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.42f)),
+        color = statusColor.copy(alpha = if (isObsidian) 0.15f else 0.14f),
+        shape = if (isObsidian) CircleShape else RoundedCornerShape(shapes.sm),
+        border = BorderStroke(1.dp, statusColor.copy(alpha = if (isObsidian) 0.34f else 0.42f)),
         modifier = Modifier.padding(horizontal = 8.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Canvas(modifier = Modifier.size(6.dp)) {
-                drawCircle(color = statusColor)
+            Box(contentAlignment = Alignment.Center) {
+                if (isObsidian && (isRunning || isConnecting)) {
+                    Canvas(modifier = Modifier.size(12.dp)) {
+                        drawCircle(color = statusColor.copy(alpha = 0.28f))
+                    }
+                }
+                Canvas(modifier = Modifier.size(6.dp)) {
+                    drawCircle(color = statusColor)
+                }
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(7.dp))
             Text(
                 text = statusText,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isRunning || isConnecting || isError) statusColor else TextSecondary,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.8.sp,
+                fontSize = 11.sp,
+                fontWeight = if (isObsidian) FontWeight.SemiBold else FontWeight.Bold,
+                color = if (isRunning || isConnecting || isError) statusColor else c.textSecondary,
+                fontFamily = if (isObsidian) FontFamily.SansSerif else FontFamily.Monospace,
+                letterSpacing = if (isObsidian) 0.2.sp else 0.8.sp,
                 maxLines = 1,
                 softWrap = false
             )
@@ -122,7 +125,7 @@ internal fun RadarStatusPillAndStages(
     ) {
         Surface(
             color = statusColor.copy(alpha = 0.08f),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(shapes.sm),
             border = BorderStroke(1.dp, statusColor.copy(alpha = 0.28f)),
             modifier = Modifier
                 .fillMaxWidth()
@@ -150,15 +153,15 @@ internal fun RadarStatusPillAndStages(
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             color = when {
-                                stage1Done -> SecureGreen
-                                stage1Active -> WarningAmber
-                                else -> TextGray
+                                stage1Done -> c.success
+                                stage1Active -> c.warning
+                                else -> c.textMuted
                             }
                         )
                         Text(
                             text = "→",
                             fontSize = 10.sp,
-                            color = TextGray,
+                            color = c.textMuted,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
@@ -170,7 +173,7 @@ internal fun RadarStatusPillAndStages(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
-                            color = if (stage1Done) CyberCyan else TextGray
+                            color = if (stage1Done) c.secondary else c.textMuted
                         )
                     }
                 }
@@ -179,7 +182,7 @@ internal fun RadarStatusPillAndStages(
                     Text(
                         text = detailText,
                         fontSize = 10.5.sp,
-                        color = if (isError) WarningRose else TextWhite.copy(alpha = 0.88f),
+                        color = if (isError) c.danger else c.textPrimary.copy(alpha = 0.88f),
                         fontFamily = FontFamily.Monospace,
                         textAlign = TextAlign.Center
                     )
@@ -189,7 +192,7 @@ internal fun RadarStatusPillAndStages(
                     Text(
                         text = if (isRu) "Нажмите на радар для отмены" else "Tap radar to cancel",
                         fontSize = 9.5.sp,
-                        color = TextGray,
+                        color = c.textMuted,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -213,10 +216,15 @@ internal fun RadarTelemetryHudCard(
     onRefreshTriggered: () -> Unit,
     onPingClick: (() -> Unit)?
 ) {
-    DoppelrandCard(
-        shellPadding = 3.dp,
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
+    val isObsidian = SentinelTheme.surface.style == SentinelSurfaceStyle.ObsidianGlass
+    val buttonWell = if (isObsidian) c.bgInput else c.bgSurfaceElevated
+
+    SentinelCard(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        borderColor = if (isRunning) SecureGreen.copy(alpha = 0.45f) else DoppelrandShellBorder,
+        isHighlighted = isRunning,
+        highlightColor = if (isRunning) c.success else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -233,13 +241,13 @@ internal fun RadarTelemetryHudCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Canvas(modifier = Modifier.size(7.dp)) {
-                        drawCircle(color = if (publicIp != null) SecureGreen else WarningAmber)
+                        drawCircle(color = if (publicIp != null) c.success else c.warning)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = string("public_ip"),
                         fontSize = 11.sp,
-                        color = TextGray,
+                        color = c.textMuted,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -249,7 +257,7 @@ internal fun RadarTelemetryHudCard(
                     Text(
                         text = publicIp ?: string("checking_ip"),
                         fontSize = 13.sp,
-                        color = if (publicIp != null) TextWhite else WarningAmber,
+                        color = if (publicIp != null) c.textPrimary else c.warning,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -268,7 +276,8 @@ internal fun RadarTelemetryHudCard(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(DarkCardElevated)
+                                .background(buttonWell)
+                                .then(if (isObsidian) Modifier.border(1.dp, c.shellBorder, CircleShape) else Modifier)
                                 .clickable {
                                     onCopyHaptic()
                                     val clip = ClipData.newPlainText("Public IP", publicIp)
@@ -279,7 +288,7 @@ internal fun RadarTelemetryHudCard(
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy IP",
-                                tint = CyberCyan,
+                                tint = c.secondary,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -291,7 +300,8 @@ internal fun RadarTelemetryHudCard(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(DarkCardElevated)
+                                .background(buttonWell)
+                                .then(if (isObsidian) Modifier.border(1.dp, c.shellBorder, CircleShape) else Modifier)
                                 .clickable {
                                     onRefreshTriggered()
                                     onPingClick()
@@ -300,7 +310,7 @@ internal fun RadarTelemetryHudCard(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Refresh IP & Ping",
-                                tint = if (isRefreshing) SecureGreen else TextGray,
+                                tint = if (isRefreshing) c.success else c.textMuted,
                                 modifier = Modifier
                                     .size(14.dp)
                                     .rotate(refreshRotation)
@@ -316,19 +326,20 @@ internal fun RadarTelemetryHudCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val pingColor = when {
-                    pingMs == null -> TextGray
-                    pingMs < 70 -> SecureGreen
-                    pingMs < 150 -> CyberCyan
-                    pingMs < 250 -> WarningAmber
-                    else -> WarningRose
+                    pingMs == null -> c.textMuted
+                    pingMs < 70 -> c.success
+                    pingMs < 150 -> c.secondary
+                    pingMs < 250 -> c.warning
+                    else -> c.danger
                 }
 
                 Surface(
-                    color = pingColor.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, pingColor.copy(alpha = 0.35f)),
+                    color = if (isObsidian) c.bgInput else pingColor.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(shapes.sm),
+                    border = BorderStroke(1.dp, if (isObsidian) c.shellBorder else pingColor.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .weight(if (isRunning && speedText.isNotEmpty()) 0.8f else 1f)
+                        .clip(RoundedCornerShape(shapes.sm))
                         .clickable(enabled = hasProfile && onPingClick != null) {
                             onCopyHaptic()
                             onPingClick?.invoke()
@@ -347,12 +358,10 @@ internal fun RadarTelemetryHudCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (!hasProfile) {
-                                "${string("ping")}: ${string("ping_na")}"
-                            } else if (pingMs != null) {
-                                "${string("ping")}: ${pingMs}ms"
-                            } else {
-                                string("checking_ping")
+                            text = when {
+                                !hasProfile -> "${string("ping")}: ${string("ping_na")}"
+                                pingMs != null -> "${string("ping")}: ${pingMs}ms"
+                                else -> string("checking_ping")
                             },
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -365,9 +374,9 @@ internal fun RadarTelemetryHudCard(
 
                 if (isRunning && speedText.isNotEmpty()) {
                     Surface(
-                        color = CyberCyan.copy(alpha = 0.10f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.30f)),
+                        color = if (isObsidian) c.bgInput else c.secondary.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(shapes.sm),
+                        border = BorderStroke(1.dp, if (isObsidian) c.shellBorder else c.secondary.copy(alpha = 0.30f)),
                         modifier = Modifier.weight(1.4f)
                     ) {
                         Box(
@@ -378,7 +387,7 @@ internal fun RadarTelemetryHudCard(
                                 text = speedText,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = CyberCyan,
+                                color = c.secondary,
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1,
                                 softWrap = false

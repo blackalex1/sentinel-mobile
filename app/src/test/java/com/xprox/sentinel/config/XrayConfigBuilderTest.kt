@@ -1,6 +1,6 @@
 package com.xprox.sentinel.config
 
-import com.xprox.sentinel.config.XrayConfigManager.ServerProfile
+import com.xprox.sentinel.config.model.ServerProfile
 import com.xprox.sentinel.core.SentinelCore
 import com.xprox.sentinel.core.models.*
 import com.xprox.sentinel.core.toCoreProfile
@@ -119,5 +119,24 @@ class XrayConfigBuilderTest {
 
         val creds = XrayConfigManager.generateSecureCredentials(excludePorts = setOf(testExcludedPort))
         assertTrue("generateSecureCredentials must produce a non-excluded port", creds.port != testExcludedPort)
+    }
+
+    @Test
+    fun testConfigSpecWorkDirSerialization() {
+        val profile = ServerProfile(
+            name = "WorkDirTest",
+            address = "example.com",
+            port = 443,
+            type = "VLESS",
+            uuid = "11111111-1111-1111-1111-111111111111",
+            security = "tls"
+        )
+        val spec = ConfigSpec(
+            targetCore = "sing-box",
+            workDir = "/data/user/0/com.xprox.sentinel/files",
+            serverNode = profile.toCoreProfile()
+        )
+        val encoded = kotlinx.serialization.json.Json.encodeToString(ConfigSpec.serializer(), spec)
+        assertTrue(encoded.contains("\"workDir\":\"/data/user/0/com.xprox.sentinel/files\""))
     }
 }

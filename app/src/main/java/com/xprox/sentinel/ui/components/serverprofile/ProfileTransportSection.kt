@@ -11,8 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.ElectricViolet
+import com.xprox.sentinel.ui.designsystem.components.SentinelDropdownField
+import com.xprox.sentinel.ui.designsystem.components.SentinelTextField
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 internal fun ProfileTransportSection(
@@ -21,6 +22,7 @@ internal fun ProfileTransportSection(
 ) {
     if (!state.isVless && !state.isVmess && !state.isTrojan && !state.isHysteria2) return
 
+    val c = SentinelTheme.colors
     val cap = state.capability
     val activeEngine = state.activeEngine
     val formValues = state.formValues
@@ -28,7 +30,7 @@ internal fun ProfileTransportSection(
     ProfileSectionCard(
         title = if (isRu) "Транспорт сети" else "Network Transport",
         icon = Icons.Default.SettingsEthernet,
-        accentColor = CyberCyan,
+        accentColor = c.secondary,
         badgeText = if (state.isHysteria2) "QUIC" else state.network.uppercase()
     ) {
         if (state.isHysteria2) {
@@ -41,7 +43,7 @@ internal fun ProfileTransportSection(
                     if (isRu) "Прыжки портов (Port Hopping)" else "Port Hopping"
                 ),
                 placeholder = "20000-40000",
-                accentColor = ElectricViolet,
+                accentColor = c.primary,
                 useMonospace = true
             )
 
@@ -62,7 +64,7 @@ internal fun ProfileTransportSection(
                                 if (isRu) "Отдача (Mbps)" else "Upload (Mbps)"
                             ),
                             placeholder = "100",
-                            accentColor = ElectricViolet,
+                            accentColor = c.primary,
                             useMonospace = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -77,7 +79,7 @@ internal fun ProfileTransportSection(
                                 if (isRu) "Загрузка (Mbps)" else "Download (Mbps)"
                             ),
                             placeholder = "100",
-                            accentColor = ElectricViolet,
+                            accentColor = c.primary,
                             useMonospace = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -95,7 +97,7 @@ internal fun ProfileTransportSection(
                 options = state.obfsOptions,
                 onSelect = { state.obfsType = it },
                 icon = Icons.Default.Security,
-                accentColor = ElectricViolet
+                accentColor = c.primary
             )
 
             AnimatedVisibility(visible = state.obfsType.equals("salamander", ignoreCase = true)) {
@@ -108,7 +110,7 @@ internal fun ProfileTransportSection(
                         if (isRu) "Пароль обфускации" else "Obfuscation Password"
                     ),
                     placeholder = "Salamander Secret",
-                    accentColor = ElectricViolet,
+                    accentColor = c.primary,
                     useMonospace = true
                 )
             }
@@ -126,7 +128,7 @@ internal fun ProfileTransportSection(
                     }
                 },
                 icon = Icons.Default.SettingsEthernet,
-                accentColor = CyberCyan
+                accentColor = c.secondary
             )
 
             val netLower = state.network.lowercase()
@@ -136,7 +138,7 @@ internal fun ProfileTransportSection(
                     selectedValue = if (state.headerType.equals("none", ignoreCase = true)) "" else state.headerType.lowercase(),
                     options = state.headerTypeOptions,
                     onSelect = { state.headerType = it },
-                    accentColor = CyberCyan
+                    accentColor = c.secondary
                 )
             }
 
@@ -152,7 +154,7 @@ internal fun ProfileTransportSection(
                     selectedValue = state.xhttpMode.ifBlank { "auto" },
                     options = state.xhttpModeOptions,
                     onSelect = { state.xhttpMode = it },
-                    accentColor = CyberCyan
+                    accentColor = c.secondary
                 )
             }
 
@@ -172,7 +174,7 @@ internal fun ProfileTransportSection(
                         if (isRu) "Имя службы gRPC (ServiceName)" else "gRPC Service Name"
                     ),
                     placeholder = "grpc-service",
-                    accentColor = CyberCyan,
+                    accentColor = c.secondary,
                     useMonospace = true
                 )
                 if (ProfileSchemaAdapter.isFieldVisible(cap, "multiMode", activeEngine, formValues)) {
@@ -185,7 +187,7 @@ internal fun ProfileTransportSection(
                         },
                         checked = state.multiMode,
                         onCheckedChange = { state.multiMode = it },
-                        accentColor = CyberCyan
+                        accentColor = c.secondary
                     )
                 }
             } else if (showPathAndHost) {
@@ -198,7 +200,7 @@ internal fun ProfileTransportSection(
                         onValueChange = { state.path = it },
                         label = ProfileSchemaAdapter.labelFor(cap, "path", string("path_label")),
                         placeholder = "/ws",
-                        accentColor = CyberCyan,
+                        accentColor = c.secondary,
                         useMonospace = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -207,7 +209,7 @@ internal fun ProfileTransportSection(
                         onValueChange = { state.host = it },
                         label = ProfileSchemaAdapter.labelFor(cap, "wsHost", string("host_header")),
                         placeholder = "cdn.example.com",
-                        accentColor = CyberCyan,
+                        accentColor = c.secondary,
                         useMonospace = true,
                         modifier = Modifier.weight(1f)
                     )

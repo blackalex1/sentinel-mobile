@@ -4,9 +4,11 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.xprox.sentinel.config.persistence.TrafficLogsUiPrefs
+import com.xprox.sentinel.core.SentinelCore
 import com.xprox.sentinel.data.LanguageManager
 import com.xprox.sentinel.log.LogManager
-import com.xprox.sentinel.theme.XProxTheme
+import com.xprox.sentinel.ui.designsystem.theme.XProxTheme
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +23,12 @@ class TrafficLogsScreenTest {
     @Before
     fun setUp() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
-        
+        LanguageManager.init(targetContext)
+        SentinelCore.init(targetContext)
+        SentinelCore.clearLogs()
+        LogManager.saveActivePorts(targetContext, setOf(22))
+        TrafficLogsUiPrefs.saveFilterSensitiveOnly(targetContext, false)
+
         // Ensure LogManager starts fresh by clearing historical logs
         LogManager.clearLogs(targetContext)
     }
@@ -67,6 +74,9 @@ class TrafficLogsScreenTest {
         )
 
         // 4. Verify both connections stream and render in the UI Console in real-time
+        composeTestRule.waitUntil(5000) {
+            composeTestRule.onAllNodesWithText("com.sensitive.ssh", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("com.sensitive.ssh", substring = true).assertExists()
         composeTestRule.onNodeWithText("com.normal.chat", substring = true).assertExists()
 

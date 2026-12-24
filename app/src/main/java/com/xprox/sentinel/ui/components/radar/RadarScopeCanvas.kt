@@ -1,12 +1,5 @@
 package com.xprox.sentinel.ui.components.radar
 
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -31,50 +25,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.ElectricViolet
-import com.xprox.sentinel.theme.SecureGreen
-import com.xprox.sentinel.theme.WarningAmber
-import com.xprox.sentinel.theme.WarningRose
 import com.xprox.sentinel.ui.components.SentinelRobotMascot
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
+import com.xprox.sentinel.ui.designsystem.tokens.SentinelColors
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal fun triggerRadarHapticFeedback(
-    vibrator: Vibrator?,
-    view: View,
-    durationMs: Long = 16L
-) {
-    try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (vibrator?.hasVibrator() == true) {
-                val effect = VibrationEffect.createOneShot(durationMs, 255)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val attrs = android.os.VibrationAttributes.createForUsage(
-                        android.os.VibrationAttributes.USAGE_ALARM
-                    )
-                    vibrator.vibrate(effect, attrs)
-                } else {
-                    vibrator.vibrate(effect)
-                }
-            }
-        } else {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        }
-    } catch (_: Throwable) {
-        // Ignore hardware vibration exception
-    }
-}
-
-internal fun resolveVibrator(context: Context): Vibrator? {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-        manager?.defaultVibrator
-    } else {
-        context.getSystemService(Vibrator::class.java)
-    }
-}
+private val OuterDashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
+private val InnerDashEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 6f), 0f)
+private val CrosshairDashEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f)
+private val RadarBlipTargets = listOf(35f to 0.78f, 125f to 0.86f, 215f to 0.65f, 305f to 0.80f)
+private val CardinalAngles = listOf(0.0, 90.0, 180.0, 270.0)
 
 @Composable
 internal fun RadarScopeCore(
@@ -82,43 +45,46 @@ internal fun RadarScopeCore(
     isConnecting: Boolean,
     isError: Boolean,
     isScanning: Boolean,
-    scale: Float,
-    pulseGlow: Float,
-    runningGlowAlpha: Float,
-    sweepRotation: Float,
-    sonarWave1: Float,
-    sonarWave2: Float,
-    primaryColor: Color,
-    accentColor: Color,
+    scaleProvider: () -> Float,
+    pulseGlowProvider: () -> Float,
+    runningGlowAlphaProvider: () -> Float,
+    sweepRotationProvider: () -> Float,
+    sonarWave1Provider: () -> Float,
+    sonarWave2Provider: () -> Float,
+    primaryColorProvider: () -> Color,
+    accentColorProvider: () -> Color,
     interactionSource: MutableInteractionSource,
     onButtonClick: () -> Unit
 ) {
+    val c = SentinelTheme.colors
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(240.dp)
     ) {
-        if (runningGlowAlpha > 0.01f) {
+        if (isScanning || isRunning) {
             Surface(
                 modifier = Modifier
                     .size(230.dp)
                     .graphicsLayer {
+                        val pulseGlow = pulseGlowProvider()
+                        val runningGlowAlpha = runningGlowAlphaProvider()
                         scaleX = pulseGlow
                         scaleY = pulseGlow
                         alpha = 0.18f * pulseGlow * runningGlowAlpha
                     },
                 shape = CircleShape,
-                color = SecureGreen
+                color = c.success
             ) {}
         }
 
-        val glowAlphaKey = (runningGlowAlpha * 100).toInt()
-        val cachedSweepBrush = remember(glowAlphaKey) {
+        val cachedSweepBrush = remember(c.success) {
             Brush.sweepGradient(
                 0f to Color.Transparent,
                 0.75f to Color.Transparent,
-                0.833f to SecureGreen.copy(alpha = 0.04f * runningGlowAlpha),
-                0.94f to SecureGreen.copy(alpha = 0.20f * runningGlowAlpha),
-                1f to SecureGreen.copy(alpha = 0.45f * runningGlowAlpha)
+                0.833f to c.success.copy(alpha = 0.04f),
+                0.94f to c.success.copy(alpha = 0.20f),
+                1f to c.success.copy(alpha = 0.45f)
             )
         }
 
@@ -126,6 +92,7 @@ internal fun RadarScopeCore(
             modifier = Modifier
                 .size(236.dp)
                 .graphicsLayer {
+                    val scale = scaleProvider()
                     scaleX = scale
                     scaleY = scale
                 }
@@ -133,20 +100,52 @@ internal fun RadarScopeCore(
             val center = Offset(size.width / 2f, size.height / 2f)
             val maxRadius = size.width / 2f - 2.dp.toPx()
             val coreRadius = 68.dp.toPx()
+            val runningGlowAlpha = runningGlowAlphaProvider()
+            val sweepRotation = sweepRotationProvider()
 
             if (runningGlowAlpha > 0.01f) {
-                drawSonarRipples(center, maxRadius, coreRadius, sonarWave1, sonarWave2, runningGlowAlpha)
-                drawRadarSweep(center, maxRadius, sweepRotation, runningGlowAlpha, cachedSweepBrush)
+                drawSonarRipples(center, maxRadius, coreRadius, sonarWave1Provider(), sonarWave2Provider(), runningGlowAlpha, c)
+                drawRadarSweep(center, maxRadius, sweepRotation, runningGlowAlpha, cachedSweepBrush, c)
             }
 
-            drawGridRingsAndTicks(center, maxRadius, coreRadius, isRunning, primaryColor, accentColor)
-            drawRadarTargetBlips(center, maxRadius, coreRadius, isScanning, sweepRotation)
+            drawGridRingsAndTicks(center, maxRadius, coreRadius, isRunning, primaryColorProvider(), accentColorProvider())
+            drawRadarTargetBlips(center, maxRadius, coreRadius, isScanning, sweepRotation, c)
+        }
+
+        val coreBgBrush = remember(isRunning, c.bgMain, c.success, c.primary) {
+            if (isRunning) {
+                Brush.radialGradient(
+                    colors = listOf(
+                        lerp(c.bgMain, c.success, 0.18f),
+                        lerp(c.bgMain, c.success, 0.10f),
+                        c.bgMain
+                    )
+                )
+            } else {
+                Brush.radialGradient(
+                    colors = listOf(
+                        lerp(c.bgMain, c.primary, 0.16f),
+                        lerp(c.bgMain, c.primary, 0.09f),
+                        c.bgMain
+                    )
+                )
+            }
+        }
+        val coreGlowBrush = remember(isRunning, c.success, c.primary) {
+            Brush.radialGradient(
+                colors = if (isRunning) {
+                    listOf(c.success.copy(alpha = 0.35f), Color.Transparent)
+                } else {
+                    listOf(c.primary.copy(alpha = 0.25f), Color.Transparent)
+                }
+            )
         }
 
         Surface(
             modifier = Modifier
                 .size(136.dp)
                 .graphicsLayer {
+                    val scale = scaleProvider()
                     scaleX = scale
                     scaleY = scale
                 }
@@ -160,10 +159,10 @@ internal fun RadarScopeCore(
             border = BorderStroke(
                 1.8.dp,
                 when {
-                    isRunning -> SecureGreen.copy(alpha = 0.9f)
-                    isConnecting -> WarningAmber.copy(alpha = 0.85f)
-                    isError -> WarningRose.copy(alpha = 0.85f)
-                    else -> ElectricViolet.copy(alpha = 0.5f)
+                    isRunning -> c.success.copy(alpha = 0.9f)
+                    isConnecting -> c.warning.copy(alpha = 0.85f)
+                    isError -> c.danger.copy(alpha = 0.85f)
+                    else -> c.primary.copy(alpha = 0.5f)
                 }
             )
         ) {
@@ -171,30 +170,13 @@ internal fun RadarScopeCore(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        brush = if (isRunning) {
-                            Brush.radialGradient(
-                                colors = listOf(Color(0xFF0D2818), Color(0xFF081810), Color(0xFF040A06))
-                            )
-                        } else {
-                            Brush.radialGradient(
-                                colors = listOf(Color(0xFF19102E), Color(0xFF0F0A1C), Color(0xFF06040A))
-                            )
+                    .background(brush = coreBgBrush)
+                    .drawWithCache {
+                        onDrawBehind {
+                            drawCircle(brush = coreGlowBrush)
                         }
-                    )
+                    }
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = if (isRunning) {
-                                listOf(SecureGreen.copy(alpha = 0.35f), Color.Transparent)
-                            } else {
-                                listOf(ElectricViolet.copy(alpha = 0.25f), Color.Transparent)
-                            }
-                        )
-                    )
-                }
-
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -203,12 +185,13 @@ internal fun RadarScopeCore(
                 ) {
                     SentinelRobotMascot(
                         isRunning = isRunning,
-                        pulseGlow = pulseGlow,
+                        pulseGlowProvider = pulseGlowProvider,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = if (isRunning) 1.04f + 0.03f * pulseGlow else 0.98f
-                                scaleY = if (isRunning) 1.04f + 0.03f * pulseGlow else 0.98f
+                                val s = if (isRunning) 1.04f + 0.03f * pulseGlowProvider() else 0.98f
+                                scaleX = s
+                                scaleY = s
                             }
                     )
                 }
@@ -223,17 +206,18 @@ private fun DrawScope.drawSonarRipples(
     coreRadius: Float,
     sonarWave1: Float,
     sonarWave2: Float,
-    runningGlowAlpha: Float
+    runningGlowAlpha: Float,
+    colors: SentinelColors
 ) {
     val strokeWidth = 1.5.dp.toPx()
     drawCircle(
-        color = SecureGreen.copy(alpha = (1f - sonarWave1) * 0.35f * runningGlowAlpha),
+        color = colors.success.copy(alpha = (1f - sonarWave1) * 0.35f * runningGlowAlpha),
         radius = coreRadius + (maxRadius - coreRadius) * sonarWave1,
         center = center,
         style = Stroke(width = strokeWidth)
     )
     drawCircle(
-        color = CyberCyan.copy(alpha = (1f - sonarWave2) * 0.35f * runningGlowAlpha),
+        color = colors.secondary.copy(alpha = (1f - sonarWave2) * 0.35f * runningGlowAlpha),
         radius = coreRadius + (maxRadius - coreRadius) * sonarWave2,
         center = center,
         style = Stroke(width = strokeWidth)
@@ -245,7 +229,8 @@ private fun DrawScope.drawRadarSweep(
     maxRadius: Float,
     sweepRotation: Float,
     runningGlowAlpha: Float,
-    cachedSweepBrush: Brush
+    cachedSweepBrush: Brush,
+    colors: SentinelColors
 ) {
     drawContext.canvas.save()
     drawContext.transform.rotate(sweepRotation, center)
@@ -255,6 +240,7 @@ private fun DrawScope.drawRadarSweep(
         startAngle = 0f,
         sweepAngle = 360f,
         useCenter = true,
+        alpha = runningGlowAlpha.coerceIn(0f, 1f),
         size = Size(maxRadius * 2, maxRadius * 2),
         topLeft = Offset(center.x - maxRadius, center.y - maxRadius)
     )
@@ -262,8 +248,8 @@ private fun DrawScope.drawRadarSweep(
     val laserBrush = Brush.linearGradient(
         colors = listOf(
             Color.Transparent,
-            SecureGreen.copy(alpha = runningGlowAlpha),
-            CyberCyan.copy(alpha = runningGlowAlpha)
+            colors.success.copy(alpha = runningGlowAlpha),
+            colors.secondary.copy(alpha = runningGlowAlpha)
         ),
         start = center,
         end = Offset(center.x + maxRadius, center.y)
@@ -296,13 +282,13 @@ private fun DrawScope.drawGridRingsAndTicks(
         color = primaryColor.copy(alpha = if (isRunning) 0.3f else 0.18f),
         radius = coreRadius + (maxRadius - coreRadius) * 0.62f,
         center = center,
-        style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f))
+        style = Stroke(width = 1.dp.toPx(), pathEffect = OuterDashEffect)
     )
     drawCircle(
         color = primaryColor.copy(alpha = if (isRunning) 0.25f else 0.15f),
         radius = coreRadius + (maxRadius - coreRadius) * 0.30f,
         center = center,
-        style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 6f), 0f))
+        style = Stroke(width = 1.dp.toPx(), pathEffect = InnerDashEffect)
     )
 
     for (i in 0 until 36) {
@@ -334,7 +320,7 @@ private fun DrawScope.drawGridRingsAndTicks(
         )
     }
 
-    for (angleDeg in listOf(0.0, 90.0, 180.0, 270.0)) {
+    for (angleDeg in CardinalAngles) {
         val angleRad = Math.toRadians(angleDeg)
         drawLine(
             color = primaryColor.copy(alpha = if (isRunning) 0.25f else 0.12f),
@@ -347,7 +333,7 @@ private fun DrawScope.drawGridRingsAndTicks(
                 (center.y + (maxRadius - 11.dp.toPx()) * sin(angleRad)).toFloat()
             ),
             strokeWidth = 1.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f)
+            pathEffect = CrosshairDashEffect
         )
     }
 }
@@ -357,10 +343,10 @@ private fun DrawScope.drawRadarTargetBlips(
     maxRadius: Float,
     coreRadius: Float,
     isScanning: Boolean,
-    sweepRotation: Float
+    sweepRotation: Float,
+    colors: SentinelColors
 ) {
-    val blipTargets = listOf(35f to 0.78f, 125f to 0.86f, 215f to 0.65f, 305f to 0.80f)
-    for ((targetAngle, distFraction) in blipTargets) {
+    for ((targetAngle, distFraction) in RadarBlipTargets) {
         val targetRad = Math.toRadians(targetAngle.toDouble())
         val blipRadius = coreRadius + (maxRadius - coreRadius) * distFraction
         val blipCenter = Offset(
@@ -372,7 +358,7 @@ private fun DrawScope.drawRadarTargetBlips(
             if (deltaAngle < 100f) {
                 val intensity = 1f - deltaAngle / 100f
                 drawCircle(
-                    color = CyberCyan.copy(alpha = intensity * 0.6f),
+                    color = colors.secondary.copy(alpha = intensity * 0.6f),
                     radius = (3f + intensity * 6f).dp.toPx(),
                     center = blipCenter,
                     style = Stroke(width = 1.dp.toPx())
@@ -384,14 +370,14 @@ private fun DrawScope.drawRadarTargetBlips(
                 )
             } else {
                 drawCircle(
-                    color = SecureGreen.copy(alpha = 0.22f),
+                    color = colors.success.copy(alpha = 0.22f),
                     radius = 1.5.dp.toPx(),
                     center = blipCenter
                 )
             }
         } else {
             drawCircle(
-                color = ElectricViolet.copy(alpha = 0.25f),
+                color = colors.primary.copy(alpha = 0.25f),
                 radius = 1.5.dp.toPx(),
                 center = blipCenter
             )

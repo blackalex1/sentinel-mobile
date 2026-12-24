@@ -2,8 +2,8 @@ package com.xprox.sentinel.service.threats
 
 import android.content.Context
 import com.xprox.sentinel.log.LogManager
-import com.xprox.sentinel.service.ConnectionRecord
-import com.xprox.sentinel.service.ThreatDetectionManager
+import com.xprox.sentinel.service.threats.ConnectionRecord
+import com.xprox.sentinel.service.threats.ThreatDetectionManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat

@@ -1,8 +1,8 @@
 package com.xprox.sentinel.config
 
-import com.xprox.sentinel.config.XrayConfigManager.LocalProxyCredentials
-import com.xprox.sentinel.config.XrayConfigManager.ServerProfile
-import com.xprox.sentinel.service.ThreatDetectionManager
+import com.xprox.sentinel.config.model.LocalProxyCredentials
+import com.xprox.sentinel.config.model.ServerProfile
+import com.xprox.sentinel.service.threats.ThreatDetectionManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

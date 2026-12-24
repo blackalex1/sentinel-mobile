@@ -1,9 +1,19 @@
 package com.xprox.sentinel.ui.components.chain
+import com.xprox.sentinel.config.model.ServerProfile
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,8 +22,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,16 +40,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.xprox.sentinel.config.XrayConfigManager
-import com.xprox.sentinel.theme.*
+import com.xprox.sentinel.ui.designsystem.components.SentinelBadge
+import com.xprox.sentinel.ui.designsystem.components.SentinelTextField
+import com.xprox.sentinel.ui.designsystem.components.SentinelTone
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun ChainServerPickerDialog(
     title: String,
-    profiles: List<XrayConfigManager.ServerProfile>,
+    profiles: List<ServerProfile>,
     subscriptionNames: Map<String, String> = emptyMap(),
     onDismiss: () -> Unit,
-    onSelectProfile: (XrayConfigManager.ServerProfile) -> Unit
+    onSelectProfile: (ServerProfile) -> Unit
 ) {
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
     var searchQuery by remember { mutableStateOf("") }
 
     val filteredProfiles = remember(profiles, searchQuery) {
@@ -42,15 +64,14 @@ fun ChainServerPickerDialog(
             val q = searchQuery.trim().lowercase()
             profiles.filter {
                 it.type.uppercase() != "DIRECT" &&
-                it.address.isNotEmpty() &&
-                (it.name.lowercase().contains(q) ||
-                 it.address.lowercase().contains(q) ||
-                 it.type.lowercase().contains(q))
+                    it.address.isNotEmpty() &&
+                    (it.name.lowercase().contains(q) ||
+                        it.address.lowercase().contains(q) ||
+                        it.type.lowercase().contains(q))
             }
         }
     }
 
-    // Group profiles by subscription groupId (null means manual)
     val manualProfiles = remember(filteredProfiles) {
         filteredProfiles.filter { it.groupId == null }
     }
@@ -60,9 +81,9 @@ fun ChainServerPickerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = DarkCard,
-            border = BorderStroke(1.dp, CardBorder),
+            shape = RoundedCornerShape(shapes.lg),
+            color = c.bgSurface,
+            border = BorderStroke(1.dp, c.border),
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.85f)
@@ -72,7 +93,6 @@ fun ChainServerPickerDialog(
                     .fillMaxSize()
                     .padding(20.dp)
             ) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -82,7 +102,7 @@ fun ChainServerPickerDialog(
                         text = title,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextWhite,
+                        color = c.textPrimary,
                         fontFamily = FontFamily.Monospace,
                         letterSpacing = 1.sp
                     )
@@ -90,54 +110,35 @@ fun ChainServerPickerDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = TextGray
+                            tint = c.textMuted
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Search field
-                OutlinedTextField(
+                SentinelTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            text = "Поиск сервера...",
-                            fontSize = 12.sp,
-                            color = TextGray
-                        )
-                    },
+                    label = "Поиск",
+                    placeholder = "Поиск сервера...",
+                    accentColor = c.secondary,
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search",
-                            tint = CyberCyan,
+                            tint = c.secondary,
                             modifier = Modifier.size(18.dp)
                         )
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyberCyan,
-                        unfocusedBorderColor = CardBorder,
-                        focusedTextColor = TextWhite,
-                        unfocusedTextColor = TextWhite,
-                        cursorColor = CyberCyan
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Servers list grouped
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // 1. Subscription Groups
                     subscriptionGroups.forEach { (groupId, groupProfiles) ->
                         val subTitle = subscriptionNames[groupId] ?: "Подписка"
                         item(key = "sub_header_$groupId") {
@@ -149,30 +150,21 @@ fun ChainServerPickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.RssFeed,
                                     contentDescription = null,
-                                    tint = ElectricViolet,
+                                    tint = c.accent,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = subTitle.uppercase(),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = ElectricViolet,
+                                    color = c.accent,
                                     fontFamily = FontFamily.Monospace,
                                     letterSpacing = 1.sp
                                 )
-                                Surface(
-                                    color = ElectricViolet.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(4.dp),
-                                    border = BorderStroke(0.6.dp, ElectricViolet.copy(alpha = 0.35f))
-                                ) {
-                                    Text(
-                                        text = "${groupProfiles.size}",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ElectricViolet,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
+                                SentinelBadge(
+                                    text = "${groupProfiles.size}",
+                                    tone = SentinelTone.Primary
+                                )
                             }
                         }
 
@@ -180,13 +172,12 @@ fun ChainServerPickerDialog(
                             ServerPickerItem(
                                 profile = profile,
                                 badgeText = subTitle,
-                                badgeColor = ElectricViolet,
+                                badgeColor = c.accent,
                                 onClick = { onSelectProfile(profile) }
                             )
                         }
                     }
 
-                    // 2. Manual Connections
                     if (manualProfiles.isNotEmpty()) {
                         item(key = "manual_header") {
                             Row(
@@ -197,14 +188,14 @@ fun ChainServerPickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.Security,
                                     contentDescription = null,
-                                    tint = CyberCyan,
+                                    tint = c.secondary,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = "РУЧНЫЕ СОЕДИНЕНИЯ",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = CyberCyan,
+                                    color = c.secondary,
                                     fontFamily = FontFamily.Monospace,
                                     letterSpacing = 1.sp
                                 )
@@ -215,7 +206,7 @@ fun ChainServerPickerDialog(
                             ServerPickerItem(
                                 profile = profile,
                                 badgeText = "Ручное",
-                                badgeColor = CyberCyan,
+                                badgeColor = c.secondary,
                                 onClick = { onSelectProfile(profile) }
                             )
                         }
@@ -231,7 +222,7 @@ fun ChainServerPickerDialog(
                             ) {
                                 Text(
                                     text = "Серверы не найдены",
-                                    color = TextGray,
+                                    color = c.textMuted,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -246,15 +237,18 @@ fun ChainServerPickerDialog(
 
 @Composable
 private fun ServerPickerItem(
-    profile: XrayConfigManager.ServerProfile,
+    profile: ServerProfile,
     badgeText: String,
     badgeColor: Color,
     onClick: () -> Unit
 ) {
+    val c = SentinelTheme.colors
+    val shapes = SentinelTheme.shapes
+
     Surface(
-        color = Color(0x0CFFFFFF),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, CardBorder),
+        color = c.bgSurfaceElevated,
+        shape = RoundedCornerShape(shapes.sm),
+        border = BorderStroke(1.dp, c.border),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
@@ -267,32 +261,27 @@ private fun ServerPickerItem(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = profile.name.ifEmpty { "Без названия" },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextWhite,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = profile.name.ifEmpty { "Без названия" },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary,
+                    maxLines = 1
+                )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${profile.type.uppercase()} • ${profile.address}:${profile.port}",
                     fontSize = 11.sp,
-                    color = TextGray,
+                    color = c.textSecondary,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
                 )
             }
 
             Surface(
-                color = badgeColor.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(5.dp),
-                border = BorderStroke(0.6.dp, badgeColor.copy(alpha = 0.35f))
+                color = badgeColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(shapes.badgeRadius),
+                border = BorderStroke(0.8.dp, badgeColor.copy(alpha = 0.38f))
             ) {
                 Text(
                     text = badgeText,

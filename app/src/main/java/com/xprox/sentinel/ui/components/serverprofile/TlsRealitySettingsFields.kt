@@ -12,8 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xprox.sentinel.core.models.ProtocolCapability
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.WarningAmber
+import com.xprox.sentinel.ui.designsystem.components.DropdownOption
+import com.xprox.sentinel.ui.designsystem.components.SentinelDropdownField
+import com.xprox.sentinel.ui.designsystem.components.SentinelDropdownOrCustomField
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun TlsRealitySettingsFields(
@@ -32,11 +34,13 @@ fun TlsRealitySettingsFields(
     showAllowInsecure: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val fingerprintOptions = remember(capability, activeEngine, formValues) {
+    val c = SentinelTheme.colors
+
+    val fingerprintOptions = remember(capability, activeEngine, formValues, c.secondary) {
         ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "fingerprint",
-            accentColor = CyberCyan,
+            accentColor = c.secondary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -51,11 +55,11 @@ fun TlsRealitySettingsFields(
         )
     }
 
-    val alpnOptions = remember(capability, activeEngine, formValues, isRu) {
+    val alpnOptions = remember(capability, activeEngine, formValues, isRu, c.secondary) {
         ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "alpn",
-            accentColor = CyberCyan,
+            accentColor = c.secondary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -79,7 +83,7 @@ fun TlsRealitySettingsFields(
                 options = fingerprintOptions,
                 onSelect = onFpChange,
                 icon = Icons.Default.Fingerprint,
-                accentColor = CyberCyan
+                accentColor = c.secondary
             )
         }
 
@@ -92,7 +96,7 @@ fun TlsRealitySettingsFields(
                 customOptionLabel = if (isRu) "Свои ALPN (через запятую)" else "Custom ALPN (comma-separated)",
                 customPlaceholder = ProfileSchemaAdapter.placeholderFor(capability, "alpn", "h2,http/1.1"),
                 icon = Icons.Default.Language,
-                accentColor = CyberCyan
+                accentColor = c.secondary
             )
         }
 
@@ -106,7 +110,7 @@ fun TlsRealitySettingsFields(
                 },
                 checked = allowInsecure,
                 onCheckedChange = onAllowInsecureChange,
-                accentColor = WarningAmber
+                accentColor = c.warning
             )
         }
     }

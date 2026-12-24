@@ -29,18 +29,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.xprox.sentinel.service.VpnConnectionStatus
-import com.xprox.sentinel.service.VpnPhase
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.ElectricViolet
-import com.xprox.sentinel.theme.SecureGreen
-import com.xprox.sentinel.theme.WarningAmber
-import com.xprox.sentinel.theme.WarningRose
+import com.xprox.sentinel.service.vpn.VpnConnectionStatus
+import com.xprox.sentinel.service.vpn.VpnPhase
+import com.xprox.sentinel.ui.components.radar.RadarHapticKind
+import com.xprox.sentinel.ui.components.radar.RadarHaptics
 import com.xprox.sentinel.ui.components.radar.RadarScopeCore
 import com.xprox.sentinel.ui.components.radar.RadarStatusPillAndStages
 import com.xprox.sentinel.ui.components.radar.RadarTelemetryHudCard
 import com.xprox.sentinel.ui.components.radar.resolveVibrator
 import com.xprox.sentinel.ui.components.radar.triggerRadarHapticFeedback
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun DashboardRadarButton(
@@ -53,66 +51,77 @@ fun DashboardRadarButton(
     onPingClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val c = SentinelTheme.colors
     val context = LocalContext.current
     val view = LocalView.current
     val sysClipboard = remember { context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager }
     val vibrator = remember { resolveVibrator(context) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "radarSweep")
-    val sweepRotationRunning by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sweepRotation"
-    )
     val isConnecting = !isRunning && connectionStatus.phase.isConnecting
     val isError = !isRunning && connectionStatus.phase == VpnPhase.ERROR
     val isScanning = isRunning || isConnecting
 
     val frozenRotation = remember { mutableFloatStateOf(0f) }
-    val sweepRotation = if (isScanning) {
-        frozenRotation.floatValue = sweepRotationRunning
-        sweepRotationRunning
+
+    val sweepRotationState = if (isScanning) {
+        rememberInfiniteTransition(label = "radarSweep").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sweepRotation"
+        )
     } else {
-        frozenRotation.floatValue
+        null
     }
 
-    val sonarWave1 by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sonarWave1"
-    )
+    val sonarWave1State = if (isScanning) {
+        rememberInfiniteTransition(label = "radarSonar").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sonarWave1"
+        )
+    } else {
+        null
+    }
 
-    val sonarWave2 by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, delayMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sonarWave2"
-    )
+    val sonarWave2State = if (isScanning) {
+        rememberInfiniteTransition(label = "radarSonar2").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, delayMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sonarWave2"
+        )
+    } else {
+        null
+    }
 
-    val pulseGlow by infiniteTransition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseGlow"
-    )
+    val pulseGlowState = if (isScanning) {
+        rememberInfiniteTransition(label = "radarPulse").animateFloat(
+            initialValue = 0.6f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseGlow"
+        )
+    } else {
+        null
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.93f else 1.0f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 450f),
         label = "scale"
@@ -126,29 +135,28 @@ fun DashboardRadarButton(
         label = "refreshRotation"
     )
 
-    val animatedPrimaryColor by animateColorAsState(
+    val animatedPrimaryColorState = animateColorAsState(
         targetValue = when {
-            isRunning -> SecureGreen
-            isConnecting -> WarningAmber
-            isError -> WarningRose
-            else -> ElectricViolet
+            isRunning -> c.success
+            isConnecting -> c.warning
+            isError -> c.danger
+            else -> c.primary
         },
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "animatedPrimaryColor"
     )
 
-    val animatedAccentColor by animateColorAsState(
+    val animatedAccentColorState = animateColorAsState(
         targetValue = when {
-            isRunning -> CyberCyan
-            isConnecting -> CyberCyan
-            isError -> WarningRose
-            else -> ElectricViolet
+            isRunning || isConnecting -> c.secondary
+            isError -> c.danger
+            else -> c.primary
         },
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "animatedAccentColor"
     )
 
-    val runningGlowAlpha by animateFloatAsState(
+    val runningGlowAlphaState = animateFloatAsState(
         targetValue = when {
             isRunning -> 1.0f
             isConnecting -> 0.72f
@@ -167,17 +175,32 @@ fun DashboardRadarButton(
             isConnecting = isConnecting,
             isError = isError,
             isScanning = isScanning,
-            scale = scale,
-            pulseGlow = pulseGlow,
-            runningGlowAlpha = runningGlowAlpha,
-            sweepRotation = sweepRotation,
-            sonarWave1 = sonarWave1,
-            sonarWave2 = sonarWave2,
-            primaryColor = animatedPrimaryColor,
-            accentColor = animatedAccentColor,
+            scaleProvider = { scaleState.value },
+            pulseGlowProvider = { pulseGlowState?.value ?: 0.7f },
+            runningGlowAlphaProvider = { runningGlowAlphaState.value },
+            sweepRotationProvider = {
+                val activeRot = sweepRotationState?.value
+                if (activeRot != null) {
+                    frozenRotation.floatValue = activeRot
+                    activeRot
+                } else {
+                    frozenRotation.floatValue
+                }
+            },
+            sonarWave1Provider = { sonarWave1State?.value ?: 0f },
+            sonarWave2Provider = { sonarWave2State?.value ?: 0f },
+            primaryColorProvider = { animatedPrimaryColorState.value },
+            accentColorProvider = { animatedAccentColorState.value },
             interactionSource = interactionSource,
             onButtonClick = {
-                triggerRadarHapticFeedback(vibrator, view, 24L)
+                triggerRadarHapticFeedback(
+                    vibrator = vibrator,
+                    view = view,
+                    kind = RadarHaptics.selectButtonKind(
+                        isRunning = isRunning,
+                        isConnecting = isConnecting
+                    )
+                )
                 onClick()
             }
         )
@@ -203,9 +226,9 @@ fun DashboardRadarButton(
             hasProfile = hasProfile,
             isRefreshing = isRefreshing,
             refreshRotation = refreshRotation,
-            onCopyHaptic = { triggerRadarHapticFeedback(vibrator, view, 12L) },
+            onCopyHaptic = { triggerRadarHapticFeedback(vibrator, view, RadarHapticKind.TAP) },
             onRefreshTriggered = {
-                triggerRadarHapticFeedback(vibrator, view, 14L)
+                triggerRadarHapticFeedback(vibrator, view, RadarHapticKind.TAP)
                 isRefreshing = true
             },
             onPingClick = onPingClick

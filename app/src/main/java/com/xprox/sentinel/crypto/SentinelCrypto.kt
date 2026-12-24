@@ -1,18 +1,37 @@
 package com.xprox.sentinel.crypto
 
-import android.util.Base64
 import java.nio.charset.StandardCharsets
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.PrivateKey
 import java.security.SecureRandom
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import java.util.Locale
 import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+
+data class EcdhKeyPairData(
+    val publicKeySpkiBase64: String,
+    val privateKey: PrivateKey
+)
+
+data class EcdhDerivedKeys(
+    val aesKey: ByteArray,
+    val sasCode: String
+)
 
 object SentinelCrypto {
     private const val AES_GCM_ALGORITHM = "AES/GCM/NoPadding"
     private const val GCM_IV_LENGTH = 12
     private const val GCM_TAG_LENGTH_BITS = 128
-    private const val PIN_SALT = "SentinelHotspotSecureSalt_v1"
+    private const val ECDH_KEY_LABEL = "SentinelHotspotECDH_v2:"
+    private const val ECDH_SAS_LABEL = "SentinelHotspotSAS_v2:"
 
     private val secureRandom = SecureRandom()
 
@@ -29,16 +48,16 @@ object SentinelCrypto {
      * Generates a 256-bit key formatted as Base64 string.
      */
     fun generateKeyBase64(): String {
-        return Base64.encodeToString(generate256BitKey(), Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(generate256BitKey())
     }
 
     /**
-     * Generates a cryptographically secure device token (Base64).
+     * Generates a cryptographically secure device token (URL-safe Base64 without padding).
      */
     fun generateDeviceToken(): String {
         val tokenBytes = ByteArray(32)
         secureRandom.nextBytes(tokenBytes)
-        return Base64.encodeToString(tokenBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes)
     }
 
     /**
@@ -47,25 +66,74 @@ object SentinelCrypto {
     fun generateNonce(): String {
         val nonceBytes = ByteArray(16)
         secureRandom.nextBytes(nonceBytes)
-        return Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(nonceBytes)
     }
 
     /**
-     * Derives a 256-bit AES key from a PIN code and predefined salt using SHA-256.
+     * Generates an ephemeral ECDH NIST P-256 keypair with X.509 SubjectPublicKeyInfo Base64 encoding.
      */
-    fun deriveKeyFromPin(pin: String): ByteArray {
-        val md = MessageDigest.getInstance("SHA-256")
-        val combined = "$PIN_SALT:$pin".toByteArray(StandardCharsets.UTF_8)
-        return md.digest(combined)
+    fun generateEcdhP256KeyPair(): EcdhKeyPairData {
+        val kpg = KeyPairGenerator.getInstance("EC")
+        kpg.initialize(ECGenParameterSpec("secp256r1"), secureRandom)
+        val pair = kpg.generateKeyPair()
+        val pubB64 = Base64.getEncoder().encodeToString(pair.public.encoded)
+        return EcdhKeyPairData(publicKeySpkiBase64 = pubB64, privateKey = pair.private)
     }
 
     /**
-     * Derives a 256-bit AES key from a PIN code using PBKDF2WithHmacSHA256 (100,000 iterations).
+     * Computes ECDH P-256 shared secret and derives a 256-bit AES key plus a 6-digit SAS code
+     * bound to both public keys to prevent MITM substitution.
      */
-    fun deriveKeyFromPinPbkdf2(pin: String): ByteArray {
-        val spec = javax.crypto.spec.PBEKeySpec(pin.trim().toCharArray(), PIN_SALT.toByteArray(StandardCharsets.UTF_8), 100_000, 256)
-        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        return factory.generateSecret(spec).encoded
+    fun deriveEcdhSessionKeys(
+        privateKey: PrivateKey,
+        peerPublicKeySpkiBase64: String,
+        clientPublicKeyBase64: String,
+        serverPublicKeyBase64: String
+    ): EcdhDerivedKeys {
+        val peerBytes = Base64.getDecoder().decode(peerPublicKeySpkiBase64.trim())
+        val peerKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(peerBytes))
+        require(peerKey is ECPublicKey && peerKey.params.curve.field.fieldSize == 256) {
+            "Peer ECDH public key must use NIST P-256"
+        }
+
+        val agreement = KeyAgreement.getInstance("ECDH")
+        agreement.init(privateKey)
+        agreement.doPhase(peerKey, true)
+        val rawSecret = normalizeP256Secret(agreement.generateSecret())
+
+        val transcriptSuffix = ":${clientPublicKeyBase64.trim()}:${serverPublicKeyBase64.trim()}"
+            .toByteArray(StandardCharsets.UTF_8)
+
+        val aesDigest = MessageDigest.getInstance("SHA-256").apply {
+            update(ECDH_KEY_LABEL.toByteArray(StandardCharsets.UTF_8))
+            update(rawSecret)
+            update(transcriptSuffix)
+        }.digest()
+
+        val sasDigest = MessageDigest.getInstance("SHA-256").apply {
+            update(ECDH_SAS_LABEL.toByteArray(StandardCharsets.UTF_8))
+            update(rawSecret)
+            update(transcriptSuffix)
+        }.digest()
+
+        val sasInt = ((sasDigest[0].toLong() and 0xFFL) shl 24) or
+            ((sasDigest[1].toLong() and 0xFFL) shl 16) or
+            ((sasDigest[2].toLong() and 0xFFL) shl 8) or
+            (sasDigest[3].toLong() and 0xFFL)
+        val sasCode = String.format(Locale.US, "%06d", sasInt % 1_000_000L)
+
+        return EcdhDerivedKeys(aesKey = aesDigest, sasCode = sasCode)
+    }
+
+    private fun normalizeP256Secret(secret: ByteArray): ByteArray {
+        if (secret.size == 32) return secret
+        val out = ByteArray(32)
+        if (secret.size > 32) {
+            System.arraycopy(secret, secret.size - 32, out, 0, 32)
+        } else {
+            System.arraycopy(secret, 0, out, 32 - secret.size, secret.size)
+        }
+        return out
     }
 
     /**
@@ -73,10 +141,8 @@ object SentinelCrypto {
      * Output format: Base64([12-byte IV] + [Ciphertext + 16-byte GCM Tag])
      */
     fun encrypt(plaintext: String, key: ByteArray): String {
-        // Enforce a unique cryptographically secure 12-byte initialization vector (IV / nonce)
-        // for each encryption operation to prevent GHASH authentication key recovery (CWE-323)
         val iv = ByteArray(GCM_IV_LENGTH).apply {
-            SecureRandom().nextBytes(this)
+            secureRandom.nextBytes(this)
         }
 
         // nosemgrep: kotlin.lang.security.gcm-detection.gcm-detection
@@ -94,14 +160,14 @@ object SentinelCrypto {
         System.arraycopy(iv, 0, combined, 0, iv.size)
         System.arraycopy(ciphertextWithTag, 0, combined, iv.size, ciphertextWithTag.size)
 
-        return Base64.encodeToString(combined, Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(combined)
     }
 
     /**
      * Decrypts Base64 payload containing [12-byte IV] + [Ciphertext + 16-byte GCM Tag] using AES-256-GCM.
      */
     fun decrypt(base64Payload: String, key: ByteArray): String {
-        val combined = Base64.decode(base64Payload.trim(), Base64.NO_WRAP)
+        val combined = Base64.getDecoder().decode(base64Payload.trim())
         if (combined.size < GCM_IV_LENGTH + 16) {
             throw IllegalArgumentException("Invalid ciphertext payload: length too short")
         }

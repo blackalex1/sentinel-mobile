@@ -1,4 +1,5 @@
 package com.xprox.sentinel.ui.components.serverprofile
+import com.xprox.sentinel.config.model.ServerProfile
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -10,9 +11,10 @@ import androidx.compose.ui.graphics.Color
 import com.xprox.sentinel.config.XrayConfigManager
 import com.xprox.sentinel.core.models.ConfigurationSchema
 import com.xprox.sentinel.core.models.ProtocolCapability
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.ElectricViolet
-import com.xprox.sentinel.theme.SecureGreen
+import com.xprox.sentinel.ui.designsystem.components.DropdownOption
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
+import com.xprox.sentinel.ui.designsystem.theme.SentinelThemes
+import com.xprox.sentinel.ui.designsystem.tokens.SentinelColors
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
@@ -23,9 +25,10 @@ import java.util.UUID
  */
 @Stable
 internal class ServerProfileFormState(
-    val originalProfile: XrayConfigManager.ServerProfile?,
+    val originalProfile: ServerProfile?,
     val schema: ConfigurationSchema?,
-    val isRu: Boolean
+    val isRu: Boolean,
+    val colors: SentinelColors = SentinelThemes.CyberpunkDark.colors
 ) {
     private val initialType = (originalProfile?.type ?: "VLESS").uppercase()
 
@@ -104,7 +107,7 @@ internal class ServerProfileFormState(
         get() = ProfileSchemaAdapter.activeEngineFor(type)
 
     val protoColor: Color
-        get() = ProfileSchemaAdapter.protocolColor(type)
+        get() = ProfileSchemaAdapter.protocolColor(type, colors)
 
     val formValues: Map<String, String>
         get() = mapOf(
@@ -114,13 +117,13 @@ internal class ServerProfileFormState(
         )
 
     val protocolOptions: List<DropdownOption<String>>
-        get() = ProfileSchemaAdapter.protocolOptions(schema, isRu)
+        get() = ProfileSchemaAdapter.protocolOptions(schema, isRu, colors)
 
     val networkOptions: List<DropdownOption<String>>
         get() = ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "network",
-            accentColor = CyberCyan,
+            accentColor = colors.secondary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = if (isVmess) {
@@ -145,7 +148,7 @@ internal class ServerProfileFormState(
         get() = ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "headerType",
-            accentColor = CyberCyan,
+            accentColor = colors.secondary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -158,7 +161,7 @@ internal class ServerProfileFormState(
         get() = ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "xhttpMode",
-            accentColor = CyberCyan,
+            accentColor = colors.secondary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -173,7 +176,7 @@ internal class ServerProfileFormState(
         get() = ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "security",
-            accentColor = ElectricViolet,
+            accentColor = colors.primary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = buildList {
@@ -189,7 +192,7 @@ internal class ServerProfileFormState(
         get() = ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "method",
-            accentColor = SecureGreen,
+            accentColor = colors.success,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -206,7 +209,7 @@ internal class ServerProfileFormState(
         get() = ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "obfs",
-            accentColor = ElectricViolet,
+            accentColor = colors.primary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -266,7 +269,7 @@ internal class ServerProfileFormState(
         }
     }
 
-    fun buildServerProfileOrNull(): XrayConfigManager.ServerProfile? {
+    fun buildServerProfileOrNull(): ServerProfile? {
         if (!isDirect) {
             val portCandidate = portStr.toIntOrNull()
             if (address.isBlank() || portCandidate == null || portCandidate !in 1..65535) {
@@ -311,7 +314,7 @@ internal class ServerProfileFormState(
             else -> password
         }
 
-        return XrayConfigManager.ServerProfile(
+        return ServerProfile(
             id = originalProfile?.id ?: UUID.randomUUID().toString(),
             name = name.trim().ifEmpty {
                 if (isDirect) {
@@ -358,15 +361,17 @@ internal class ServerProfileFormState(
 
 @Composable
 internal fun rememberServerProfileFormState(
-    profile: XrayConfigManager.ServerProfile?,
+    profile: ServerProfile?,
     schema: ConfigurationSchema?,
     isRu: Boolean
 ): ServerProfileFormState {
-    return remember(profile?.id, schema, isRu) {
+    val colors = SentinelTheme.colors
+    return remember(profile?.id, schema, isRu, colors) {
         ServerProfileFormState(
             originalProfile = profile,
             schema = schema,
-            isRu = isRu
+            isRu = isRu,
+            colors = colors
         )
     }
 }

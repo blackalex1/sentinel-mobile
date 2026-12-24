@@ -14,12 +14,17 @@ interface SentinelCoreLib : Library {
     fun SentinelBuildConfig(specJson: String): Pointer?
     fun SentinelParseURI(rawUri: String): Pointer?
     fun SentinelGenerateURI(profileJson: String): Pointer?
+    fun SentinelParseSubscription(subscriptionContent: String): Pointer?
+    fun SentinelDetectBestEngine(protocol: String, explicitCore: String): Pointer?
+    fun SentinelSummarizeCoreConfig(core: String, configJson: String, clientsJson: String): Pointer?
+    fun SentinelPickFreePort(reqJson: String): Pointer?
     fun SentinelListPresets(): Pointer?
     fun SentinelGetPreset(presetId: String): Pointer?
     fun SentinelGetConfigurationSchema(lang: String): Pointer?
     fun SentinelGetSecuritySchema(lang: String): Pointer?
     fun SentinelGetDefaultSecurityConfig(): Pointer?
     fun SentinelValidateSecurityConfig(configJson: String): Pointer?
+    fun SentinelValidateRuleOrConfig(ruleOrConfig: String): Pointer?
     fun SentinelAuditConnection(reqJson: String): Pointer?
     fun SentinelGetPortShieldCatalog(lang: String): Pointer?
     fun SentinelConfigureSecurityPolicy(policyJson: String): Pointer?
@@ -27,7 +32,7 @@ interface SentinelCoreLib : Library {
     fun SentinelAndroidWritePcap(filePath: String, rawHex: String, timestampMs: Long): Pointer?
     fun SentinelAndroidSynthesizeAndWritePcap(
         filePath: String, proto: String, srcIP: String, srcPort: Int,
-        dstIP: String, dstPort: Int, tcpFlags: Int, seq: Long, ack: Long,
+        dstIP: String, dstPort: Int, tcpFlags: Int, seq: Int, ack: Int,
         window: Int, payloadHex: String, timestampMs: Long
     ): Pointer?
     fun SentinelAndroidDissectPacket(rawHex: String): Pointer?
@@ -36,10 +41,23 @@ interface SentinelCoreLib : Library {
     fun SentinelAndroidIsAppBlocked(pkgName: String): Pointer?
     fun SentinelAndroidGetBlockedApps(): Pointer?
     fun SentinelAndroidClearThreats(): Pointer?
+    fun SentinelPing(host: String, port: Int, timeoutMs: Int): Pointer?
     fun SentinelBatchPing(targetsJson: String, timeoutMs: Int): Pointer?
     fun SentinelProxyPing(socksPort: Int, authUser: String, authPass: String, targetUrl: String, timeoutMs: Int): Pointer?
     fun SentinelGetPublicIP(socksPort: Int, authUser: String, authPass: String, timeoutMs: Int): Pointer?
+    fun SentinelFetchCertPinSHA256(address: String, port: Int, sni: String, timeoutMs: Int): Pointer?
+    fun SentinelCertPinFromPEM(certPEM: String): Pointer?
+    fun SentinelInspectGeoFiles(geositePath: String, geoipPath: String): Pointer?
     fun SentinelOptimizeRules(rulesJson: String): Pointer?
+    fun SentinelValidateRoutingRule(reqJson: String): Pointer?
+    fun SentinelCheckReleaseUpdate(reqJson: String): Pointer?
+    fun SentinelDownloadCoreArtifact(reqJson: String): Pointer?
+    fun SentinelGetDownloadProgress(taskKey: String): Pointer?
+    fun SentinelInvalidateReleaseCache(): Pointer?
+    fun SentinelDownloadGeoFiles(reqJson: String): Pointer?
+    fun SentinelGetGeoFilesStatus(reqJson: String): Pointer?
+    fun SentinelCompareVersions(versionA: String, versionB: String): Pointer?
+    fun SentinelIsPrereleaseTag(tag: String, explicitFlag: Int): Pointer?
     fun SentinelAndroidPushLog(logJson: String): Pointer?
     fun SentinelAndroidGetLogs(limit: Int, offset: Int, portFilter: Int, query: String): Pointer?
     fun SentinelAndroidGetLogStats(): Pointer?
@@ -74,16 +92,12 @@ internal object SentinelNativeRuntime {
 
             val candidates = mutableListOf<String>()
             val effectiveCtx = context ?: appContext
+            // Clean up any legacy runtime-downloaded core in writable filesDir (blocked on targetSdk >= 29).
             effectiveCtx?.let { ctx ->
-                val customFile = File(ctx.filesDir, "core/libsentinel_core.so")
-                if (customFile.exists() && customFile.length() > 0) {
-                    candidates.add(customFile.absolutePath)
-                }
+                File(ctx.filesDir, "core/libsentinel_core.so").takeIf { it.exists() }?.delete()
             }
 
             candidates.add(LIB_NAME)
-            candidates.add("sentinel-core")
-            candidates.add("libsentinel_core")
 
             System.getProperty("jna.library.path")?.split(File.pathSeparator)?.forEach { dir ->
                 val d = File(dir)

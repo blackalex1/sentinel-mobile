@@ -1,17 +1,26 @@
 package com.xprox.sentinel.core
 
+import com.xprox.sentinel.core.models.CoreRoutingRuleRow
 import com.xprox.sentinel.core.models.ParsedConnectionLog
+import com.xprox.sentinel.core.models.RoutingRuleValidationRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 
 class SentinelCoreInnovationsTest {
 
     @Test
     fun testNativeCoreAvailability() {
         assertTrue("Native Sentinel-Core library must be loaded and available during unit tests!", SentinelCore.isAvailable())
+    }
+
+    @Test
+    fun testEngineVersionMatchesLatestCore() {
+        val version = SentinelCore.getEngineVersion()
+        assertEquals("Loaded native Sentinel-Core DLL version must match 0.0.31", "0.0.31", version)
     }
 
     @Test
@@ -143,5 +152,81 @@ class SentinelCoreInnovationsTest {
         SentinelCore.clearLogs()
         val clearedLogs = SentinelCore.getLogs(limit = 10)
         assertEquals(0, clearedLogs.size)
+    }
+
+    @Test
+    fun testDetectBestEngineAndSubscriptionParsing() {
+        assertEquals("xray", SentinelCore.detectBestEngine("vless", ""))
+        assertEquals("sing-box", SentinelCore.detectBestEngine("vless", "singbox"))
+        assertEquals("xray", SentinelCore.detectBestEngine("tuic", "xray-core"))
+
+        val subPayload = listOf(
+            "vless://uuid-111@example.org:443?security=tls&sni=example.org#NodeOne",
+            "trojan://pass-222@example.net:443?security=tls&sni=example.net#NodeTwo"
+        ).joinToString("\n")
+        val profiles = SentinelCore.parseSubscription(subPayload)
+        assertEquals(2, profiles.size)
+        assertEquals("NodeOne", profiles[0].name)
+        assertEquals("NodeTwo", profiles[1].name)
+    }
+
+    @Test
+    fun testPortShieldCatalogRuleOptimizationAndConfigSummary() {
+        val catalog = SentinelCore.getPortShieldCatalog("en")
+        assertTrue("Port shield catalog must not be empty", catalog.isNotEmpty())
+        assertTrue("Catalog must contain SSH port 22", catalog.any { it.port == 22 })
+
+        val rules = listOf(
+            CoreRoutingRuleRow(id = "r1", order = 1, name = "Direct-A", enabled = true, target = "direct", domains = listOf("example.com")),
+            CoreRoutingRuleRow(id = "r2", order = 2, name = "Direct-B", enabled = true, target = "direct", domains = listOf("example.org"))
+        )
+        val optimized = SentinelCore.optimizeRules(rules)
+        assertTrue("Optimized rules list must not be empty", optimized.isNotEmpty())
+
+        val xrayConfig = """
+            {
+              "log": {"loglevel": "warning"},
+              "inbounds": [{"tag": "socks-in", "protocol": "socks", "listen": "127.0.0.1", "port": 10808}],
+              "outbounds": [{"tag": "proxy", "protocol": "freedom"}]
+            }
+        """.trimIndent()
+        val summary = SentinelCore.summarizeCoreConfig("xray", xrayConfig)
+        assertNotNull("Xray config summary must decode cleanly", summary)
+        assertTrue("Summary must detect inbounds", summary!!.inbounds.items.isNotEmpty())
+        assertTrue("Summary must detect outbounds", summary.outbounds.items.isNotEmpty())
+    }
+
+    @Test
+    fun testSemverComparePrereleaseAndRoutingRuleValidation() {
+        assertTrue(SentinelCore.compareVersions("v0.0.30", "v0.0.30-beta").isNewer)
+        assertFalse(SentinelCore.compareVersions("v0.0.29", "v0.0.30-beta").isNewer)
+        assertTrue(SentinelCore.isPrereleaseTag("v0.0.30-beta"))
+        assertFalse(SentinelCore.isPrereleaseTag("v0.0.30"))
+
+        val validRule = SentinelCore.validateRoutingRule(
+            RoutingRuleValidationRequest(
+                outboundTag = "direct",
+                domains = listOf("example.org", "example.com"),
+                ips = listOf("192.168.1.0/24", "192.168.1.10"),
+                lang = "en"
+            )
+        )
+        assertTrue("Valid routing rule must pass", validRule.valid)
+        assertTrue("CIDR optimizer should collapse overlapping /32 into /24", validRule.normalizedIps.contains("192.168.1.0/24"))
+
+        val emptyRule = SentinelCore.validateRoutingRule(RoutingRuleValidationRequest(outboundTag = "proxy", lang = "en"))
+        assertFalse("Rule without match conditions must fail validation", emptyRule.valid)
+
+        val tempDir = Files.createTempDirectory("sentinel_geo_test").toFile()
+        try {
+            tempDir.resolve("geoip.dat").writeBytes(ByteArray(2048))
+            tempDir.resolve("geosite.dat").writeBytes(ByteArray(4096))
+            val status = SentinelCore.getGeoFilesStatus(tempDir.absolutePath)
+            assertNotNull("Geo files status must be returned", status)
+            assertTrue(status!!.geoip.exists)
+            assertTrue(status.geosite.exists)
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }

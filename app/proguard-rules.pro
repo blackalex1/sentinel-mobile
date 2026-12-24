@@ -13,11 +13,9 @@
 }
 
 # Keep config models parsed from/to JSON (XrayProfilePersistence)
--keep class com.xprox.sentinel.config.XrayConfigManager$ServerProfile { *; }
--keep class com.xprox.sentinel.config.XrayConfigManager$LocalProxyCredentials { *; }
+-keep class com.xprox.sentinel.config.model.** { *; }
 
 # Keep log models
--keep class com.xprox.sentinel.log.LogManager$LogEntry { *; }
 -keep class com.xprox.sentinel.log.LogManager$SessionInfo { *; }
 
 # Keep UI log and screen models
@@ -51,7 +49,7 @@
 
 # Sentinel-Core native C-FFI models and library interface
 -keep class com.xprox.sentinel.core.models.** { *; }
--keep interface com.xprox.sentinel.core.SentinelCore$SentinelCoreLib { *; }
+-keep interface com.xprox.sentinel.core.SentinelCoreLib { *; }
 -keepclasseswithmembernames class com.xprox.sentinel.core.** { *; }
 
 # Strip logging calls in release builds to prevent leaking connection details and server configurations (CWE-532, MSTG-STORAGE-3)
@@ -61,4 +59,5 @@
     public static int d(...);
     public static int i(...);
     public static int w(...);
+    public static int e(...);
 }

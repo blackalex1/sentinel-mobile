@@ -1,19 +1,19 @@
 package com.xprox.sentinel.config
 
+import com.xprox.sentinel.config.persistence.XrayProfilePersistence
 import android.content.Context
 import android.util.Log
+import com.xprox.sentinel.config.model.LocalProxyCredentials
+import com.xprox.sentinel.config.model.ServerProfile
 import com.xprox.sentinel.core.SentinelCore
 import com.xprox.sentinel.core.models.ClientInboundSpec
 import com.xprox.sentinel.core.models.ConfigSpec
 import com.xprox.sentinel.core.models.DNSSpec
-import com.xprox.sentinel.core.models.RoutingRule
 import com.xprox.sentinel.core.models.RoutingSpec
 import com.xprox.sentinel.core.models.ServerInboundSpec
 import com.xprox.sentinel.core.toCoreProfile
-import com.xprox.sentinel.service.ThreatDetectionManager
-import com.xprox.sentinel.service.XrayCoreDownloader
+import com.xprox.sentinel.service.downloader.XrayCoreDownloader
 import java.io.File
-import java.util.UUID
 
 /**
  * Handles creation and manipulation of proxy server profiles and client configurations.
@@ -22,49 +22,6 @@ import java.util.UUID
 object XrayConfigManager {
     private const val TAG = "XrayConfigManager"
     private const val SECURE_CONFIG_NAME = "secure_xray_config.json"
-
-    data class ServerProfile(
-        val id: String = UUID.randomUUID().toString(),
-        val name: String,
-        val address: String,
-        val port: Int,
-        val type: String = "VLESS",
-        val uuid: String = "",
-        val username: String = "",
-        val password: String = "",
-        val path: String = "",
-        val security: String = "none",
-        val sni: String = "",
-        val pbk: String = "",
-        val sid: String = "",
-        val fp: String = "chrome",
-        val network: String = "tcp",
-        val flow: String = "",
-        val encryption: String = "none",
-        val spx: String = "",
-        val host: String = "",
-        val allowInsecure: Boolean = false,
-        val alpn: String = "",
-        val headerType: String = "",
-        val xhttpMode: String = "",
-        val multiMode: Boolean = false,
-        val pinnedPeerCertSha256: String = "",
-        val serviceName: String = "",
-        val obfsType: String = "",
-        val obfsPassword: String = "",
-        val portHopping: String = "",
-        val bandwidthUp: String = "",
-        val bandwidthDown: String = "",
-        val udpRelayMode: String = "",
-        val groupId: String? = null,
-        val fullJsonConfig: String = ""
-    )
-
-    data class LocalProxyCredentials(
-        val port: Int,
-        val username: String,
-        val token: String
-    )
 
     fun getLoopbackAddress(): String = XrayNetworkUtils.getLoopbackAddress()
 
@@ -166,7 +123,13 @@ object XrayConfigManager {
             lanPassword = lanCreds?.token
         )
         val serverInbounds: List<ServerInboundSpec>? = null
-        val routingRules = buildRoutingRules(context, allowedApps, blockedApps)
+        val targetCore = "xray"
+        val routingRules = XrayRoutingCompiler.buildRoutingRules(
+            context = context,
+            allowedApps = allowedApps,
+            blockedApps = blockedApps,
+            targetCore = targetCore
+        )
 
         val dnsServers = resolveDynamicDnsServers(context)
         val dnsSpec = DNSSpec(
@@ -190,9 +153,16 @@ object XrayConfigManager {
 
         val coreVersion = XrayCoreDownloader.getInstalledVersion(context).takeIf { it != "Not Installed" }
 
+        val workDir = if (targetCore.equals("sing-box", ignoreCase = true)) {
+            context.filesDir.absolutePath
+        } else {
+            null
+        }
+
         return ConfigSpec(
-            targetCore = "xray",
+            targetCore = targetCore,
             coreVersion = coreVersion,
+            workDir = workDir,
             serverNode = coreServerNode,
             chainNodes = if (isChain) effectiveChain!!.map { it.toCoreProfile().copy(rawJsonConfig = null) } else null,
             clientInbound = clientInbound,
@@ -202,112 +172,6 @@ object XrayConfigManager {
             logLevel = "info",
             rawJsonConfig = if (!isChain && profile.fullJsonConfig.isNotEmpty()) profile.fullJsonConfig else null
         )
-    }
-
-    private fun buildRoutingRules(
-        context: Context,
-        allowedApps: List<String>,
-        blockedApps: List<String>
-    ): List<RoutingRule> {
-        val routingRules = mutableListOf<RoutingRule>()
-
-        val blockedDests = ThreatDetectionManager.getBlockedDestinations().toList()
-        if (blockedDests.isNotEmpty()) {
-            val ips = blockedDests.filter { it.matches(Regex("^[0-9.]+$")) || it.contains(":") }
-            val domains = blockedDests.filter { !it.matches(Regex("^[0-9.]+$")) && !it.contains(":") }
-            if (ips.isNotEmpty()) routingRules.add(RoutingRule(action = "block", ips = ips))
-            if (domains.isNotEmpty()) routingRules.add(RoutingRule(action = "block", domains = domains))
-        }
-
-        val blockedPorts = ThreatDetectionManager.getBlockedPorts().toList()
-        if (blockedPorts.isNotEmpty()) {
-            routingRules.add(RoutingRule(action = "block", ports = blockedPorts.map { it.toString() }))
-        }
-
-        val pm = context.packageManager
-        val allBlockedApps = (blockedApps + ThreatDetectionManager.getBlockedAppsList()).distinct()
-        val blockedUids = allBlockedApps.mapNotNull { pkg ->
-            try {
-                if (pkg.isNotEmpty() && !pkg.startsWith("android.system.") && !pkg.startsWith("android.uid.")) {
-                    pm.getPackageUid(pkg, 0).toString()
-                } else null
-            } catch (_: Exception) {
-                null
-            }
-        }
-        if (blockedUids.isNotEmpty()) {
-            routingRules.add(RoutingRule(action = "block", packageUids = blockedUids))
-        }
-
-        addCustomRoutingRules(routingRules, "block", XrayProfilePersistence.loadCustomBlockRules(context))
-        addCustomRoutingRules(routingRules, "direct", XrayProfilePersistence.loadCustomDirectRules(context))
-        addCustomRoutingRules(routingRules, "proxy", XrayProfilePersistence.loadCustomProxyRules(context))
-
-        val quickPrefs = context.getSharedPreferences("sentinel_quick_actions_prefs", Context.MODE_PRIVATE)
-        val isBypassRu = XrayProfilePersistence.loadBypassRuSites(context)
-        val isBypassTorrents = XrayProfilePersistence.loadBypassTorrents(context)
-        val isBypassLan = XrayProfilePersistence.loadBypassLan(context)
-        val isBlockQuic = XrayProfilePersistence.loadBlockQuic(context)
-
-        for (p in SentinelCore.listPresets()) {
-            val presetId = p.id
-            val isEnabled = when (presetId) {
-                "ru" -> isBypassRu
-                "bittorrent" -> isBypassTorrents
-                "lan" -> isBypassLan
-                "quic" -> isBlockQuic
-                "ip_checkers" -> quickPrefs.getBoolean("enabled_$presetId", true)
-                else -> quickPrefs.getBoolean("enabled_$presetId", false)
-            }
-            if (!isEnabled) continue
-
-            val actionKey = if (presetId == "bittorrent") "action_bt" else "action_$presetId"
-            val savedAction = quickPrefs.getString(actionKey, p.defaultTarget)?.lowercase() ?: p.defaultTarget.lowercase()
-            val target = when (savedAction) {
-                "blocked", "block" -> "block"
-                "vpn", "proxy" -> "proxy"
-                else -> "direct"
-            }
-
-            val fullPreset = SentinelCore.getPreset(presetId) ?: p
-            if (!fullPreset.domains.isNullOrEmpty()) {
-                routingRules.add(RoutingRule(action = target, domains = fullPreset.domains, protocols = fullPreset.protocols, ports = fullPreset.ports))
-            }
-            if (!fullPreset.ips.isNullOrEmpty()) {
-                routingRules.add(RoutingRule(action = target, ips = fullPreset.ips, protocols = fullPreset.protocols, ports = fullPreset.ports))
-            }
-            if (fullPreset.domains.isNullOrEmpty() && fullPreset.ips.isNullOrEmpty() &&
-                (!fullPreset.protocols.isNullOrEmpty() || !fullPreset.ports.isNullOrEmpty())
-            ) {
-                routingRules.add(RoutingRule(action = target, protocols = fullPreset.protocols, ports = fullPreset.ports))
-            }
-        }
-
-        if (!XrayProfilePersistence.loadBypassMode(context) && allowedApps.isEmpty()) {
-            routingRules.add(RoutingRule(action = "direct", inboundTags = listOf("tun-in")))
-        }
-        return routingRules
-    }
-
-    private fun addCustomRoutingRules(
-        routingRules: MutableList<RoutingRule>,
-        action: String,
-        rules: List<String>
-    ) {
-        if (rules.isEmpty()) return
-        val domains = mutableListOf<String>()
-        val ips = mutableListOf<String>()
-        for (raw in rules) {
-            val tr = raw.trim()
-            if (tr.isEmpty()) continue
-            if (tr.startsWith("geoip:") || tr.contains("/") || tr.matches(Regex("^[0-9.]+$")) || tr.matches(Regex("^[0-9a-f:]+$"))) {
-                ips.add(tr)
-            } else {
-                domains.add(tr)
-            }
-        }
-        if (domains.isNotEmpty()) routingRules.add(RoutingRule(action = action, domains = domains))
-        if (ips.isNotEmpty()) routingRules.add(RoutingRule(action = action, ips = ips))
     }
 
     fun compileSecureConfig(
@@ -346,6 +210,12 @@ object XrayConfigManager {
             entryHopCreds = entryHopCreds
         )
         val buildResult = SentinelCore.buildConfig(spec)
+        buildResult.warnings.orEmpty().forEach { warning ->
+            Log.w(
+                TAG,
+                "Core negotiation warning [${warning.feature}] (${warning.action}): ${warning.message}"
+            )
+        }
         if (buildResult.configJson.isNotEmpty()) {
             configFile.writeText(buildResult.configJson, Charsets.UTF_8)
             Log.i(TAG, "Successfully compiled client configuration via Sentinel-Core (${buildResult.targetCore})")
@@ -414,6 +284,12 @@ object XrayConfigManager {
             )
 
             val buildResult = SentinelCore.buildConfig(spec)
+            buildResult.warnings.orEmpty().forEach { warning ->
+                Log.w(
+                    TAG,
+                    "Preview negotiation warning [${warning.feature}] (${warning.action}): ${warning.message}"
+                )
+            }
             if (buildResult.configJson.isNotEmpty()) {
                 Pair(buildResult.configJson, null)
             } else {

@@ -12,8 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xprox.sentinel.core.models.ProtocolCapability
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.ElectricViolet
+import com.xprox.sentinel.ui.designsystem.components.DropdownOption
+import com.xprox.sentinel.ui.designsystem.components.SentinelDropdownField
+import com.xprox.sentinel.ui.designsystem.components.SentinelDropdownOrCustomField
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 fun VlessSpecificFields(
@@ -27,6 +29,8 @@ fun VlessSpecificFields(
     isRu: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val c = SentinelTheme.colors
+
     val showFlow = remember(capability, activeEngine, formValues) {
         ProfileSchemaAdapter.isFieldVisible(capability, "flow", activeEngine, formValues)
     }
@@ -34,11 +38,11 @@ fun VlessSpecificFields(
         ProfileSchemaAdapter.isFieldVisible(capability, "encryption", activeEngine, formValues)
     }
 
-    val flowOptions = remember(capability, activeEngine, formValues, isRu) {
+    val flowOptions = remember(capability, activeEngine, formValues, isRu, c.secondary) {
         ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "flow",
-            accentColor = CyberCyan,
+            accentColor = c.secondary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -48,11 +52,11 @@ fun VlessSpecificFields(
         )
     }
 
-    val encryptionOptions = remember(capability, activeEngine, formValues, isRu) {
+    val encryptionOptions = remember(capability, activeEngine, formValues, isRu, c.primary) {
         ProfileSchemaAdapter.optionsFor(
             cap = capability,
             targetField = "encryption",
-            accentColor = ElectricViolet,
+            accentColor = c.primary,
             activeEngine = activeEngine,
             formValues = formValues,
             fallbackOptions = listOf(
@@ -74,7 +78,7 @@ fun VlessSpecificFields(
                 options = flowOptions,
                 onSelect = onFlowChange,
                 icon = Icons.Default.Air,
-                accentColor = CyberCyan,
+                accentColor = c.secondary,
                 fallbackLabel = { it.ifBlank { if (isRu) "Без flow" else "No flow" } }
             )
         }
@@ -92,7 +96,7 @@ fun VlessSpecificFields(
                     "mlkem768x25519plus.native..."
                 ),
                 icon = Icons.Default.EnhancedEncryption,
-                accentColor = ElectricViolet
+                accentColor = c.primary
             )
         }
     }

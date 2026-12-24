@@ -1,6 +1,5 @@
 package com.xprox.sentinel.ui.screens.trafficlogs
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,9 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,16 +26,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xprox.sentinel.core.models.AndroidLogStats
 import com.xprox.sentinel.data.LanguageManager
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.CardBorder
-import com.xprox.sentinel.theme.ElectricViolet
-import com.xprox.sentinel.theme.SecureGreen
-import com.xprox.sentinel.theme.TextGray
-import com.xprox.sentinel.theme.WarningAmber
-import com.xprox.sentinel.theme.WarningRose
-import com.xprox.sentinel.ui.components.DoppelrandCard
-import com.xprox.sentinel.ui.screens.VisualLogEntry
+import com.xprox.sentinel.ui.designsystem.components.SentinelBadge
+import com.xprox.sentinel.ui.designsystem.components.SentinelCard
+import com.xprox.sentinel.ui.designsystem.components.SentinelTone
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 @Composable
 internal fun TrafficLogsConsoleCard(
@@ -46,12 +40,14 @@ internal fun TrafficLogsConsoleCard(
     filteredLogs: List<VisualLogEntry>,
     xrayLogsList: List<String>,
     activePorts: Set<Int>,
+    coreStats: AndroidLogStats? = null,
     modifier: Modifier = Modifier
 ) {
-    DoppelrandCard(
+    val c = SentinelTheme.colors
+
+    SentinelCard(
         modifier = modifier,
-        borderColor = ElectricViolet.copy(alpha = 0.35f),
-        shellPadding = 4.dp,
+        borderColor = c.primary.copy(alpha = 0.35f),
         contentPadding = PaddingValues(10.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -66,13 +62,13 @@ internal fun TrafficLogsConsoleCard(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(WarningRose))
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(WarningAmber))
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(SecureGreen))
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(c.danger))
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(c.warning))
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(c.success))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (selectedLogSource == "traffic") "AUDIT TRAFFIC STREAM" else "XRAY CORE PROCESS LOGS",
-                        color = ElectricViolet,
+                        color = c.primary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -80,23 +76,21 @@ internal fun TrafficLogsConsoleCard(
                 }
 
                 val count = if (selectedLogSource == "traffic") filteredLogs.size else xrayLogsList.size
-                Surface(
-                    color = SecureGreen.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(100.dp),
-                    border = BorderStroke(0.5.dp, SecureGreen.copy(alpha = 0.4f))
-                ) {
-                    Text(
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (selectedLogSource == "traffic" && coreStats != null && coreStats.threatCount > 0L) {
+                        SentinelBadge(
+                            text = "THREATS • ${coreStats.threatCount}",
+                            tone = SentinelTone.Danger
+                        )
+                    }
+                    SentinelBadge(
                         text = "LIVE • $count",
-                        color = SecureGreen,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        tone = SentinelTone.Success
                     )
                 }
             }
 
-            HorizontalDivider(color = CardBorder.copy(alpha = 0.5f), thickness = 0.5.dp)
+            HorizontalDivider(color = c.border, thickness = 0.5.dp)
             Spacer(modifier = Modifier.height(6.dp))
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -111,20 +105,23 @@ internal fun TrafficLogsConsoleCard(
                             ) {
                                 Text(
                                     text = string("hud_idle"),
-                                    color = TextGray,
+                                    color = c.textMuted,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
                         }
                     } else {
-                        items(filteredLogs) { logLine ->
+                        items(
+                            items = filteredLogs,
+                            contentType = { "traffic_log" }
+                        ) { logLine ->
                             TrafficLogItem(logLine = logLine, activePorts = activePorts)
                         }
                     }
                 } else {
                     if (xrayLogsList.isEmpty()) {
-                        item {
+                        item(contentType = "empty_xray") {
                             Box(
                                 modifier = Modifier
                                     .fillParentMaxSize()
@@ -137,14 +134,17 @@ internal fun TrafficLogsConsoleCard(
                                     } else {
                                         "[XRAY PROCESS LOGS EMPTY]"
                                     },
-                                    color = TextGray,
+                                    color = c.textMuted,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
                         }
                     } else {
-                        items(xrayLogsList) { line ->
+                        items(
+                            items = xrayLogsList,
+                            contentType = { "xray_log" }
+                        ) { line ->
                             XrayLogItem(line = line)
                         }
                     }

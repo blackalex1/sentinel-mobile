@@ -28,18 +28,18 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xprox.sentinel.data.string
-import com.xprox.sentinel.theme.CyberCyan
-import com.xprox.sentinel.theme.SecureGreen
-import com.xprox.sentinel.theme.TextGray
-import com.xprox.sentinel.theme.TextSecondary
+import com.xprox.sentinel.ui.designsystem.components.SentinelDropdownField
+import com.xprox.sentinel.ui.designsystem.components.SentinelTextField
+import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 import java.util.UUID
 
 @Composable
 internal fun DirectModeBanner(isRu: Boolean) {
+    val c = SentinelTheme.colors
     Surface(
-        color = SecureGreen.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, SecureGreen.copy(alpha = 0.3f)),
+        color = c.successContainer,
+        shape = RoundedCornerShape(SentinelTheme.shapes.lg),
+        border = BorderStroke(1.dp, c.success.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -50,7 +50,7 @@ internal fun DirectModeBanner(isRu: Boolean) {
             Icon(
                 imageVector = Icons.Default.Shield,
                 contentDescription = null,
-                tint = SecureGreen,
+                tint = c.success,
                 modifier = Modifier.size(24.dp)
             )
             Text(
@@ -59,7 +59,7 @@ internal fun DirectModeBanner(isRu: Boolean) {
                 } else {
                     "DIRECT mode routes traffic directly without a remote proxy server while keeping local traffic auditing and filtering active."
                 },
-                color = TextSecondary,
+                color = c.textSecondary,
                 fontSize = 12.sp,
                 lineHeight = 16.sp
             )
@@ -72,6 +72,7 @@ internal fun ProfileAuthSection(
     state: ServerProfileFormState,
     isRu: Boolean
 ) {
+    val c = SentinelTheme.colors
     val addressInvalid = state.showValidationErrors && state.address.isBlank()
     val parsedPort = state.portStr.toIntOrNull()
     val portInvalid = state.showValidationErrors && (parsedPort == null || parsedPort !in 1..65535)
@@ -85,7 +86,7 @@ internal fun ProfileAuthSection(
             Icon(
                 imageVector = if (state.passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                 contentDescription = null,
-                tint = TextGray,
+                tint = c.textMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -94,7 +95,7 @@ internal fun ProfileAuthSection(
     ProfileSectionCard(
         title = if (isRu) "Сервер и Авторизация" else "Server & Authentication",
         icon = Icons.Default.Public,
-        accentColor = CyberCyan
+        accentColor = c.secondary
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -107,7 +108,7 @@ internal fun ProfileAuthSection(
                 placeholder = ProfileSchemaAdapter.placeholderFor(cap, "host", "example.com"),
                 isError = addressInvalid,
                 errorText = if (isRu) "Укажите адрес" else "Host required",
-                accentColor = CyberCyan,
+                accentColor = c.secondary,
                 useMonospace = true,
                 modifier = Modifier.weight(0.67f)
             )
@@ -121,7 +122,7 @@ internal fun ProfileAuthSection(
                 placeholder = "443",
                 isError = portInvalid,
                 errorText = "1..65535",
-                accentColor = CyberCyan,
+                accentColor = c.secondary,
                 useMonospace = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(0.33f)
@@ -135,14 +136,14 @@ internal fun ProfileAuthSection(
                     onValueChange = { state.uuid = it },
                     label = ProfileSchemaAdapter.labelFor(cap, "uuid", string("vless_uuid")),
                     placeholder = "00000000-0000-0000-0000-000000000000",
-                    accentColor = CyberCyan,
+                    accentColor = c.secondary,
                     useMonospace = true,
                     trailingIcon = {
                         IconButton(onClick = { state.uuid = UUID.randomUUID().toString() }) {
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = "Generate UUID",
-                                tint = CyberCyan,
+                                tint = c.secondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -161,7 +162,7 @@ internal fun ProfileAuthSection(
                     options = state.ssCipherOptions,
                     onSelect = { state.ssCipher = it },
                     icon = Icons.Default.Lock,
-                    accentColor = SecureGreen
+                    accentColor = c.success
                 )
 
                 SentinelTextField(
@@ -173,7 +174,7 @@ internal fun ProfileAuthSection(
                         if (isRu) "Пароль / Ключ" else "Password / Key"
                     ),
                     placeholder = "Base64 Key or Password",
-                    accentColor = SecureGreen,
+                    accentColor = c.success,
                     useMonospace = true,
                     visualTransformation = passwordVisualTransformation,
                     trailingIcon = togglePasswordVisibility
@@ -193,7 +194,7 @@ internal fun ProfileAuthSection(
                             "user",
                             if (isRu) "Логин (опц.)" else "Username (opt.)"
                         ),
-                        accentColor = CyberCyan,
+                        accentColor = c.secondary,
                         modifier = Modifier.weight(1f)
                     )
                     SentinelTextField(
@@ -204,7 +205,7 @@ internal fun ProfileAuthSection(
                             "pass",
                             if (isRu) "Пароль (опц.)" else "Password (opt.)"
                         ),
-                        accentColor = CyberCyan,
+                        accentColor = c.secondary,
                         visualTransformation = passwordVisualTransformation,
                         trailingIcon = togglePasswordVisibility,
                         modifier = Modifier.weight(1f)

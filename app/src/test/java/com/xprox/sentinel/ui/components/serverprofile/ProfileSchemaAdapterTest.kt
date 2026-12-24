@@ -159,4 +159,36 @@ class ProfileSchemaAdapterTest {
         assertTrue("xchacha20-ietf-poly1305" in xrayCiphers)
         assertFalse("xchacha20-ietf-poly1305" in singCiphers)
     }
+
+    @Test
+    fun testAllowInsecureHiddenAndPinVisibleForXrayTlsProtocols() {
+        val schema = ProfileSchemaAdapter.loadSchema("en")
+        assertNotNull(schema)
+        val tlsValues = mapOf("network" to "tcp", "security" to "tls")
+        val realityValues = mapOf("network" to "tcp", "security" to "reality")
+
+        for (proto in listOf("VLESS", "VMESS", "TROJAN", "HYSTERIA2")) {
+            val cap = ProfileSchemaAdapter.capabilityFor(schema, proto)
+            assertNotNull("Capability missing for $proto", cap)
+
+            assertFalse(
+                "$proto must hide allowInsecure under xray-core",
+                ProfileSchemaAdapter.isFieldVisible(cap, "allowInsecure", "xray-core", tlsValues)
+            )
+            assertTrue(
+                "$proto must show pinnedPeerCertSha256 under xray-core TLS",
+                ProfileSchemaAdapter.isFieldVisible(cap, "pinnedPeerCertSha256", "xray-core", tlsValues)
+            )
+        }
+
+        val vlessCap = ProfileSchemaAdapter.capabilityFor(schema, "VLESS")!!
+        assertFalse(
+            "VLESS REALITY must not show TLS pinnedPeerCertSha256",
+            ProfileSchemaAdapter.isFieldVisible(vlessCap, "pinnedPeerCertSha256", "xray-core", realityValues)
+        )
+        assertFalse(
+            "Unknown field absent from loaded schema must stay hidden",
+            ProfileSchemaAdapter.isFieldVisible(vlessCap, "nonExistentLegacyField", "xray-core", tlsValues)
+        )
+    }
 }

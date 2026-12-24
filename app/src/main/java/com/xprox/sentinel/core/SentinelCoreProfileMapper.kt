@@ -1,13 +1,14 @@
 package com.xprox.sentinel.core
+import com.xprox.sentinel.config.model.ServerProfile
 
 import com.xprox.sentinel.config.XrayConfigManager
 import com.xprox.sentinel.core.models.CoreServerProfile
 import java.util.UUID
 
 /**
- * Extension mapper from [CoreServerProfile] to app [XrayConfigManager.ServerProfile].
+ * Extension mapper from [CoreServerProfile] to app [ServerProfile].
  */
-fun CoreServerProfile.toAppProfile(): XrayConfigManager.ServerProfile {
+fun CoreServerProfile.toAppProfile(): ServerProfile {
     val profileId = if (this.id.isNotEmpty()) this.id else UUID.randomUUID().toString()
     val rawProto = this.protocol.trim().uppercase()
     val appType = when (rawProto) {
@@ -28,7 +29,7 @@ fun CoreServerProfile.toAppProfile(): XrayConfigManager.ServerProfile {
         else -> "none"
     }
 
-    return XrayConfigManager.ServerProfile(
+    return ServerProfile(
         id = profileId,
         name = if (this.name.isNotEmpty()) this.name else "Server $address:$port",
         address = this.address,
@@ -75,9 +76,9 @@ fun CoreServerProfile.toAppProfile(): XrayConfigManager.ServerProfile {
 }
 
 /**
- * Extension mapper from app [XrayConfigManager.ServerProfile] to [CoreServerProfile].
+ * Extension mapper from app [ServerProfile] to [CoreServerProfile].
  */
-fun XrayConfigManager.ServerProfile.toCoreProfile(): CoreServerProfile {
+fun ServerProfile.toCoreProfile(): CoreServerProfile {
     val proto = when (this.type.uppercase()) {
         "HYSTERIA2", "HY2" -> "hysteria2"
         "VLESS" -> "vless"

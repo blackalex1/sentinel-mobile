@@ -19,95 +19,34 @@ import kotlinx.serialization.builtins.ListSerializer
 internal object SentinelCoreSecurityAndLogs {
     private const val TAG = "SentinelCore"
 
-    private val tunConnectionRegex = Regex(
-        """(?i)(?:from\s+)?(tcp|udp):(\[[a-fA-F0-9:]+\]|[^\s:]+):(\d+)\s+accepted\s+(?:tcp|udp):(\[[a-fA-F0-9:]+\]|[^\s:]+):(\d+)"""
-    )
-    private val legacyAcceptedRegex = Regex(
-        """(?i)connection\s+accepted\s+from\s+([\w.-]+):(\d+)\s+(tcp|udp):([\w.-]+):(\d+)"""
-    )
-
     private fun isSuccessJson(resp: String?): Boolean =
         resp != null && (resp.contains("\"success\": true") || resp.contains("\"success\":true"))
-
-    private fun isHotspotIp(ip: String): Boolean {
-        val clean = ip.trim('[', ']').lowercase()
-        return !clean.startsWith("127.") &&
-            !clean.startsWith("10.0.0.") &&
-            !clean.startsWith("fd00:") &&
-            clean != "::1" &&
-            clean != "localhost"
-    }
 
     fun validateRuleOrConfig(ruleOrConfigJson: String): Pair<Boolean, String> {
         val trimmed = ruleOrConfigJson.trim()
         if (trimmed.isEmpty()) return Pair(false, "Rule cannot be empty")
-
-        if (trimmed.startsWith("{")) {
-            val resp = SentinelNativeRuntime.callNative { it.SentinelValidateSecurityConfig(trimmed) }
-                ?: return Pair(false, "Sentinel-Core native library unavailable")
-            val isValid = resp.contains("\"valid\":true") || resp.contains("\"valid\": true")
-            return Pair(isValid, if (isValid) "Valid configuration" else "Invalid security configuration syntax")
+        val resp = SentinelNativeRuntime.callNative { it.SentinelValidateRuleOrConfig(trimmed) }
+            ?: return Pair(false, "Sentinel-Core native library unavailable")
+        return try {
+            val obj = SentinelJson.parseToJsonElement(resp) as? kotlinx.serialization.json.JsonObject
+            val valid = (obj?.get("valid") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false
+            val message = (obj?.get("message") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
+            Pair(valid, message.ifBlank { if (valid) "Rule syntax valid" else "Invalid rule syntax" })
+        } catch (e: Exception) {
+            Pair(false, e.message ?: "Validation failed")
         }
-
-        val isDomainOrIp = trimmed.matches(
-            Regex("""^([a-zA-Z0-9_.-]+|([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?|([0-9a-fA-F:]+)(/[0-9]{1,3})?|geoip:[a-zA-Z0-9_-]+|geosite:[a-zA-Z0-9_-]+)$""")
-        )
-        if (!isDomainOrIp) {
-            return Pair(false, "Invalid domain, IP or geosite format")
-        }
-
-        val testConfig = """
-            {
-                "rules": [
-                    { "action": "direct", "domains": ["$trimmed"] }
-                ]
-            }
-        """.trimIndent()
-        val isValid = SentinelCore.validateSecurityConfig(testConfig)
-        return Pair(isValid, if (isValid) "Rule syntax valid" else "Invalid rule syntax")
     }
 
     fun parseConnectionLog(line: String): ParsedConnectionLog? {
         val trimmed = line.trim()
         if (trimmed.isEmpty() || !trimmed.contains("accepted", ignoreCase = true)) return null
         val respJson = SentinelNativeRuntime.callNative { it.SentinelAndroidParseConnectionLog(trimmed) }
-        if (!respJson.isNullOrEmpty()) {
-            try {
-                return SentinelJson.decodeFromString(ParsedConnectionLog.serializer(), respJson)
-            } catch (_: Exception) {
-                // fall through to JVM regex
-            }
+            ?: return null
+        return try {
+            SentinelJson.decodeFromString(ParsedConnectionLog.serializer(), respJson)
+        } catch (_: Exception) {
+            null
         }
-
-        tunConnectionRegex.find(trimmed)?.let { match ->
-            val srcIp = match.groupValues[2].trim('[', ']')
-            val isHotspot = isHotspotIp(srcIp)
-            return ParsedConnectionLog(
-                protocol = match.groupValues[1].uppercase(),
-                srcIp = srcIp,
-                srcPort = match.groupValues[3].toIntOrNull() ?: 0,
-                destIp = match.groupValues[4].trim('[', ']'),
-                destPort = match.groupValues[5].toIntOrNull() ?: 0,
-                isHotspot = isHotspot,
-                sourceType = if (isHotspot) "hotspot" else "local_tun"
-            )
-        }
-
-        legacyAcceptedRegex.find(trimmed)?.let { legacyMatch ->
-            val srcIp = legacyMatch.groupValues[1].trim('[', ']')
-            val isHotspot = isHotspotIp(srcIp)
-            return ParsedConnectionLog(
-                protocol = legacyMatch.groupValues[3].uppercase(),
-                srcIp = srcIp,
-                srcPort = legacyMatch.groupValues[2].toIntOrNull() ?: 0,
-                destIp = legacyMatch.groupValues[4].trim('[', ']'),
-                destPort = legacyMatch.groupValues[5].toIntOrNull() ?: 0,
-                isHotspot = isHotspot,
-                sourceType = if (isHotspot) "hotspot" else "local_tun"
-            )
-        }
-
-        return null
     }
 
     fun auditConnection(context: Context? = null, request: AndroidAuditRequest): AndroidAuditVerdict {
@@ -175,7 +114,7 @@ internal object SentinelCoreSecurityAndLogs {
                 SentinelNativeRuntime.callNative {
                     it.SentinelAndroidSynthesizeAndWritePcap(
                         filePath, proto, srcIP, srcPort, dstIP, dstPort,
-                        tcpFlags, seq, ack, window, payloadHex, timestampMs
+                        tcpFlags, seq.toInt(), ack.toInt(), window, payloadHex, timestampMs
                     )
                 }
             )

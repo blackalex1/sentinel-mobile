@@ -1,5 +1,9 @@
 package com.xprox.sentinel.config
 
+import com.xprox.sentinel.config.persistence.XrayProfilePersistence
+import com.xprox.sentinel.config.model.ServerProfile
+import com.xprox.sentinel.config.model.LocalProxyCredentials
+
 import android.content.Context
 import android.util.Log
 import com.xprox.sentinel.core.SentinelCore
@@ -7,7 +11,7 @@ import com.xprox.sentinel.core.models.ClientInboundSpec
 import com.xprox.sentinel.core.models.ConfigSpec
 import com.xprox.sentinel.core.models.RoutingSpec
 import com.xprox.sentinel.core.toCoreProfile
-import com.xprox.sentinel.service.XrayCoreDownloader
+import com.xprox.sentinel.service.downloader.XrayCoreDownloader
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -37,8 +41,8 @@ internal object XrayEntryGatewayBuilder {
     }
 
     fun buildEntryGatewaySpec(
-        profile: XrayConfigManager.ServerProfile,
-        entryCreds: XrayConfigManager.LocalProxyCredentials,
+        profile: ServerProfile,
+        entryCreds: LocalProxyCredentials,
         logLevel: String = "warning",
         coreVersion: String? = null
     ): ConfigSpec {
@@ -162,8 +166,8 @@ internal object XrayEntryGatewayBuilder {
 
     fun compileEntryGatewayConfig(
         context: Context,
-        profile: XrayConfigManager.ServerProfile,
-        entryCreds: XrayConfigManager.LocalProxyCredentials
+        profile: ServerProfile,
+        entryCreds: LocalProxyCredentials
     ): File {
         val configFile = getEntryConfigFile(context)
         val coreVersion = XrayCoreDownloader.getInstalledVersion(context).takeIf { it != "Not Installed" }
@@ -184,14 +188,14 @@ internal object XrayEntryGatewayBuilder {
 
     fun buildPreviewEntryGatewayJson(
         context: Context,
-        profile: XrayConfigManager.ServerProfile? = null,
-        entryCreds: XrayConfigManager.LocalProxyCredentials? = null
+        profile: ServerProfile? = null,
+        entryCreds: LocalProxyCredentials? = null
     ): Pair<String, String?> {
         return try {
             val targetProfile = profile
                 ?: XrayProfilePersistence.resolveChainProfiles(context).firstOrNull()
                 ?: XrayProfilePersistence.resolveActiveProfile(context)
-                ?: XrayConfigManager.ServerProfile(
+                ?: ServerProfile(
                     name = "Direct",
                     address = XrayNetworkUtils.getLoopbackAddress(),
                     port = XrayNetworkUtils.findRandomOpenPort(),
