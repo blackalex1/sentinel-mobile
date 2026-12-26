@@ -41,8 +41,6 @@ fun ProfilesScreen(
     val customDirectRules by routingViewModel.customDirectRules.collectAsState()
     val customProxyRules by routingViewModel.customProxyRules.collectAsState()
     val customBlockRules by routingViewModel.customBlockRules.collectAsState()
-    val geoIpRules by routingViewModel.geoIpRules.collectAsState()
-    val geoSiteRules by routingViewModel.geoSiteRules.collectAsState()
     val corePresets by routingViewModel.corePresets.collectAsState()
     val presetStates by routingViewModel.presetStates.collectAsState()
     val tableRules by routingViewModel.tableRules.collectAsState()
@@ -106,14 +104,8 @@ fun ProfilesScreen(
                     customDirectRules = customDirectRules,
                     customProxyRules = customProxyRules,
                     customBlockRules = customBlockRules,
-                    geoIpRules = geoIpRules,
-                    geoSiteRules = geoSiteRules,
                     onAddCustomRule = routingViewModel::addCustomRule,
-                    onRemoveCustomRule = routingViewModel::removeCustomRule,
-                    onGeoIpRuleToggle = routingViewModel::toggleGeoIpRule,
-                    onGeoSiteRuleToggle = routingViewModel::toggleGeoSiteRule,
-                    onGeoIpRuleRemove = { routingViewModel.toggleGeoIpRule(it, false) },
-                    onGeoSiteRuleRemove = { routingViewModel.toggleGeoSiteRule(it, false) }
+                    onRemoveCustomRule = routingViewModel::removeCustomRule
                 )
             }
         }

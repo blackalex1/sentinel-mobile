@@ -60,16 +60,12 @@ internal object XrayEntryGatewayBuilder {
             coreVersion = coreVersion,
             serverNode = if (!hasRawConfig) profile.toCoreProfile() else null,
             clientInbound = clientInbound,
-            routing = if (!hasRawConfig) {
-                RoutingSpec(
-                    defaultAction = "proxy",
-                    rules = emptyList(),
-                    autoDetectInterface = true,
-                    overrideDns = false
-                )
-            } else {
-                null
-            },
+            routing = RoutingSpec(
+                defaultAction = "proxy",
+                rules = emptyList(),
+                autoDetectInterface = true,
+                overrideDns = false
+            ),
             logLevel = logLevel,
             rawJsonConfig = if (hasRawConfig) profile.fullJsonConfig else null
         )
@@ -78,7 +74,10 @@ internal object XrayEntryGatewayBuilder {
     fun ensureEntryGatewaySocksForwarding(configJson: String): String {
         return try {
             val root = Json.parseToJsonElement(configJson).jsonObject
-            val routingObj = root["routing"] as? JsonObject ?: return configJson
+            val routingObj = root["routing"] as? JsonObject ?: buildJsonObject {
+                put("domainStrategy", "AsIs")
+                put("rules", buildJsonArray {})
+            }
 
             val balancerTag = (routingObj["balancers"] as? JsonArray)
                 ?.firstOrNull()

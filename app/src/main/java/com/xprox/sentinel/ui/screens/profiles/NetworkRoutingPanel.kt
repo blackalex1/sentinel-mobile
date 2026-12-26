@@ -60,14 +60,8 @@ fun NetworkRoutingPanel(
     customDirectRules: List<String>,
     customProxyRules: List<String>,
     customBlockRules: List<String>,
-    geoIpRules: Set<String>,
-    geoSiteRules: Set<String>,
     onAddCustomRule: (target: String, rule: String) -> Unit,
-    onRemoveCustomRule: (target: String, rule: String) -> Unit,
-    onGeoIpRuleToggle: (preset: String, isChecked: Boolean) -> Unit,
-    onGeoSiteRuleToggle: (preset: String, isChecked: Boolean) -> Unit,
-    onGeoIpRuleRemove: (rule: String) -> Unit,
-    onGeoSiteRuleRemove: (rule: String) -> Unit
+    onRemoveCustomRule: (target: String, rule: String) -> Unit
 ) {
     val c = SentinelTheme.colors
     val shapes = SentinelTheme.shapes
@@ -169,29 +163,36 @@ fun NetworkRoutingPanel(
 
                     IconButton(
                         onClick = {
-                            val rule = customInputText.trim()
-                            if (rule.isNotBlank()) {
-                                val (isValid, errorMsg) = SentinelCore.validateRuleOrConfig(rule)
-                                if (!isValid) {
-                                    Toast.makeText(context, "Ошибка валидации правила: $errorMsg", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    val isIpLike = XrayNetworkUtils.isIpOrGeoIpMatcher(rule)
-                                    val req = RoutingRuleValidationRequest(
-                                        outboundTag = selectedTarget.lowercase(),
-                                        domains = if (isIpLike) emptyList() else listOf(rule),
-                                        ips = if (isIpLike) listOf(rule) else emptyList(),
-                                        lang = if (isRu) "ru" else "en"
-                                    )
-                                    val ruleVerdict = SentinelCore.validateRoutingRule(req)
-                                    if (!ruleVerdict.valid) {
-                                        Toast.makeText(context, ruleVerdict.error ?: errorMsg, Toast.LENGTH_SHORT).show()
+                            val tokens = splitCustomRuleInputs(customInputText)
+                            if (tokens.isNotEmpty()) {
+                                val ipInputs = mutableListOf<String>()
+                                val domainInputs = mutableListOf<String>()
+                                for (token in tokens) {
+                                    if (XrayNetworkUtils.isIpOrGeoIpMatcher(token)) {
+                                        ipInputs.add(token)
                                     } else {
-                                        val normalized = ruleVerdict.normalizedDomains.firstOrNull()
-                                            ?: ruleVerdict.normalizedIps.firstOrNull()
-                                            ?: rule
-                                        onAddCustomRule(selectedTarget, normalized)
-                                        customInputText = ""
+                                        domainInputs.add(token)
                                     }
+                                }
+                                val req = RoutingRuleValidationRequest(
+                                    outboundTag = selectedTarget.lowercase(),
+                                    domains = domainInputs,
+                                    ips = ipInputs,
+                                    lang = if (isRu) "ru" else "en"
+                                )
+                                val ruleVerdict = SentinelCore.validateRoutingRule(req)
+                                if (!ruleVerdict.valid) {
+                                    Toast.makeText(
+                                        context,
+                                        ruleVerdict.error ?: "Ошибка валидации правила",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    val normalizedEntries = ruleVerdict.normalizedDomains + ruleVerdict.normalizedIps
+                                    normalizedEntries.forEach { normalized ->
+                                        onAddCustomRule(selectedTarget, normalized)
+                                    }
+                                    customInputText = ""
                                 }
                             }
                         },
@@ -286,4 +287,21 @@ private fun CustomRulesChipGroup(
             }
         }
     }
+}
+
+private fun splitCustomRuleInputs(rawInput: String): List<String> {
+    val lines = rawInput.split('\n', '\r', ';').map { it.trim() }.filter { it.isNotEmpty() }
+    val out = mutableListOf<String>()
+    for (chunk in lines) {
+        if (chunk.startsWith("regexp:") || chunk.startsWith("regex:")) {
+            out.add(chunk)
+        } else {
+            chunk.split(',')
+                .flatMap { it.trim().split(Regex("\\s+")) }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .forEach { out.add(it) }
+        }
+    }
+    return out
 }

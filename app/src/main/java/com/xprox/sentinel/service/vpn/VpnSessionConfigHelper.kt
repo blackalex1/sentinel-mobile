@@ -33,6 +33,20 @@ internal fun VpnManagerService.resolveEntryTargetProfile(): ServerProfile {
     }
 }
 
+internal fun VpnManagerService.resolveSecondChainHopTarget(): com.xprox.sentinel.service.xray.EntryGatewayProber.NextHopTarget? {
+    if (!VpnManagerService.isChainModeActive || VpnManagerService.activeChainProfiles.size < 2) {
+        return null
+    }
+    val secondHop = VpnManagerService.activeChainProfiles[1]
+    val host = secondHop.address.trim()
+    if (host.isEmpty() || secondHop.port !in 1..65535) return null
+    return com.xprox.sentinel.service.xray.EntryGatewayProber.NextHopTarget(
+        host = host,
+        port = secondHop.port,
+        isUdpProtocol = com.xprox.sentinel.service.xray.EntryGatewayProber.NextHopTarget.isUdpProtocolType(secondHop.type)
+    )
+}
+
 internal fun VpnManagerService.buildVpnNotification(speedText: String = ""): Notification {
     val status = VpnManagerService._connectionStatusFlow.value
     val endpoint = VpnNotificationHelper.resolveEndpointDisplay(
@@ -163,7 +177,8 @@ internal fun VpnManagerService.compileActiveConfigurations(
     lanHttpPort: Int,
     lanSocksPort: Int,
     lanCreds: LocalProxyCredentials?,
-    tetherIps: List<String>
+    tetherIps: List<String>,
+    reuseEntryCreds: LocalProxyCredentials? = null
 ): Pair<File, File?> {
     val isLanAuthEnabled = XrayProfilePersistence.loadLanSharingAuth(this)
     val isMultiHop = VpnManagerService.isChainModeActive && VpnManagerService.activeChainProfiles.size >= 2
@@ -171,16 +186,33 @@ internal fun VpnManagerService.compileActiveConfigurations(
     val entryCreds: LocalProxyCredentials?
     val entryConfigFile: File?
     if (isMultiHop) {
-        entryCreds = XrayConfigManager.generateSecureCredentials(
-            excludePorts = setOf(creds.port, lanHttpPort, lanSocksPort, activeCapturePort)
-        )
-        entryConfigFile = XrayConfigManager.compileEntryGatewayConfig(
-            context = this,
-            profile = VpnManagerService.activeChainProfiles.first(),
-            entryCreds = entryCreds
-        )
+        val entryProfile = VpnManagerService.activeChainProfiles.first()
+        val existingEntryFile = XrayConfigManager.getEntryConfigFile(this)
+        if (reuseEntryCreds != null && existingEntryFile.exists()) {
+            entryCreds = reuseEntryCreds
+            entryConfigFile = existingEntryFile
+        } else {
+            entryCreds = XrayConfigManager.generateSecureCredentials(
+                excludePorts = setOfNotNull(
+                    creds.port,
+                    lanHttpPort,
+                    lanSocksPort,
+                    activeCapturePort,
+                    reuseEntryCreds?.port
+                )
+            )
+            entryConfigFile = XrayConfigManager.compileEntryGatewayConfig(
+                context = this,
+                profile = entryProfile,
+                entryCreds = entryCreds
+            )
+        }
+        activeEntryCredentials = entryCreds
+        activeEntryProfile = entryProfile
     } else {
         XrayConfigManager.deleteEntryConfigIfExists(this)
+        activeEntryCredentials = null
+        activeEntryProfile = null
         entryCreds = null
         entryConfigFile = null
     }
@@ -191,8 +223,6 @@ internal fun VpnManagerService.compileActiveConfigurations(
         creds = creds,
         allowedApps = VpnManagerService.allowedAppsList,
         blockedApps = VpnManagerService.blockedAppsList,
-        geoipRules = VpnManagerService.geoipRulesList,
-        geositeRules = VpnManagerService.geositeRulesList,
         lanAuthEnabled = isLanAuthEnabled,
         lanCreds = lanCreds,
         tetheringIps = tetherIps,

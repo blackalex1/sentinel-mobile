@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.xprox.sentinel.config.model.RoutingTableRule
+import com.xprox.sentinel.config.persistence.RoutingTablePrefs
 import com.xprox.sentinel.ui.designsystem.components.SentinelSwitch
 import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
@@ -265,6 +266,7 @@ internal fun RoutingRulePriorityRow(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Box {
+                    val isCustomRow = rule.id == RoutingTablePrefs.CUSTOM_RULES_ID
                     val pillAlphaBg = if (rule.enabled) 0.15f else 0.06f
                     val pillAlphaBorder = if (rule.enabled) 0.40f else 0.20f
                     val contentAlpha = if (rule.enabled) 1f else 0.65f
@@ -275,7 +277,9 @@ internal fun RoutingRulePriorityRow(
                             .clip(pillShape)
                             .background(actionColor.copy(alpha = pillAlphaBg), pillShape)
                             .border(1.dp, actionColor.copy(alpha = pillAlphaBorder), pillShape)
-                            .clickable { ruleMenuExpanded = true }
+                            .let { mod ->
+                                if (isCustomRow) mod else mod.clickable { ruleMenuExpanded = true }
+                            }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                             .alpha(contentAlpha)
                     ) {
@@ -287,19 +291,21 @@ internal fun RoutingRulePriorityRow(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = rule.action,
+                            text = if (isCustomRow) (if (isRu) "СВОИ ЦЕЛИ" else "PER-RULE") else rule.action,
                             color = actionColor,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Select Action",
-                            tint = actionColor,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        if (!isCustomRow) {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Select Action",
+                                tint = actionColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
 
                     if (ruleMenuExpanded) {

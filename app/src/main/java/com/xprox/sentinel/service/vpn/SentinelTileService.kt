@@ -87,16 +87,16 @@ class SentinelTileService : TileService() {
         } else {
             // Connect VPN tunnel
             // First load active server profile to ensure one is configured
+            val isChainEnabled = XrayProfilePersistence.loadChainEnabled(context)
+            val chainProfiles = if (isChainEnabled) XrayProfilePersistence.resolveChainProfiles(context) else emptyList()
+            val hasValidChain = isChainEnabled && chainProfiles.size >= 2
+
             val selected = XrayProfilePersistence.resolveActiveProfile(context)
+            val isDirect = selected?.type?.uppercase() == "DIRECT"
+            val hasValidSingle = selected != null && (isDirect || (selected.address.isNotEmpty() && selected.uuid.isNotEmpty()))
 
-            if (selected == null) {
-                launchApp()
-                return
-            }
-
-            val isDirect = selected.type.uppercase() == "DIRECT"
-            if (!isDirect && (selected.address.isEmpty() || selected.uuid.isEmpty())) {
-                // No profile configured: launch MainActivity to configure one
+            if (!hasValidChain && !hasValidSingle) {
+                // No profile or valid chain configured: launch MainActivity to configure one
                 launchApp()
                 return
             }
@@ -107,14 +107,16 @@ class SentinelTileService : TileService() {
                 // Permission not granted yet: launch MainActivity to request it
                 launchApp()
             } else {
-                // Permission granted: load selected profile details and start the service
-                VpnManagerService.selectedProfile = selected
-                
+                // Permission granted: load selected profile & chain details and start the service
+                if (selected != null) {
+                    VpnManagerService.selectedProfile = selected
+                }
+                VpnManagerService.isChainModeActive = hasValidChain
+                VpnManagerService.activeChainProfiles = if (hasValidChain) chainProfiles else emptyList()
+
                 // Load all routing options in case the service starts fresh
                 VpnManagerService.allowedAppsList = XrayProfilePersistence.loadAllowedApps(context)
                 VpnManagerService.isBypassMode = XrayProfilePersistence.loadBypassMode(context)
-                VpnManagerService.geoipRulesList = XrayProfilePersistence.loadGeoIpRules(context)
-                VpnManagerService.geositeRulesList = XrayProfilePersistence.loadGeoSiteRules(context)
 
                 VpnServiceController.startVpn(context)
             }
@@ -146,7 +148,12 @@ class SentinelTileService : TileService() {
         if (isRunning) {
             tile.state = Tile.STATE_ACTIVE
             val isCapturing = com.xprox.sentinel.service.threats.ThreatDetectionManager.isAnyAppCapturingPcap()
-            tile.label = VpnManagerService.selectedProfile.name.ifEmpty { "Sentinel" }
+            val chain = VpnManagerService.activeChainProfiles
+            tile.label = if (VpnManagerService.isChainModeActive && chain.size >= 2) {
+                "${chain.first().name} ➔ ${chain.last().name}"
+            } else {
+                VpnManagerService.selectedProfile.name.ifEmpty { "Sentinel" }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.subtitle = if (isCapturing) {
                     if (com.xprox.sentinel.data.LanguageManager.currentLanguage.value.code == "ru") "🔴 Идет сбор трафика" else "🔴 Capturing"

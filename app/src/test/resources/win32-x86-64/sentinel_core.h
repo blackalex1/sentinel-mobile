@@ -278,6 +278,7 @@ extern char* SentinelFindClientIPForEmail(char* linesJSON, char* email, int maxA
 extern char* SentinelParseAuthLogLine(char* line);
 extern char* SentinelParseRouterConntrackLine(char* line);
 extern char* SentinelParseRouterIptablesLine(char* line);
+extern char* SentinelParseRouterFilterlogLine(char* line);
 extern char* SentinelStartSecurityPipeline(char* configJSON);
 extern char* SentinelPollSecurityEvent(int timeoutMs);
 extern char* SentinelStopSecurityPipeline(void);

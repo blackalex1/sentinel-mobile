@@ -34,6 +34,14 @@ object XrayProcessManager {
         private set
 
     @Volatile
+    var entryConsecutiveFailures: Int = 0
+        private set
+
+    @Volatile
+    var mainConsecutiveFailures: Int = 0
+        private set
+
+    @Volatile
     var lastPortBindFailed: Boolean = false
         private set
 
@@ -73,6 +81,14 @@ object XrayProcessManager {
             if (entryProcess === proc) {
                 entryProcess = null
             }
+        }
+    }
+
+    internal fun resetFailureCounters() {
+        synchronized(this) {
+            entryConsecutiveFailures = 0
+            mainConsecutiveFailures = 0
+            consecutiveFailures = 0
         }
     }
 
@@ -199,12 +215,14 @@ object XrayProcessManager {
         context: Context,
         entryConfigFilePath: String,
         readinessTimeoutMs: Long = 15_000L,
+        nextHop: EntryGatewayProber.NextHopTarget? = null,
         onVerifyProgress: ((attempt: Int, targetHost: String, elapsedMs: Long) -> Unit)? = null
     ): Boolean {
         return XrayEntryCoreLauncher.startAndVerify(
             context = context,
             entryConfigFilePath = entryConfigFilePath,
             readinessTimeoutMs = readinessTimeoutMs,
+            nextHop = nextHop,
             onVerifyProgress = onVerifyProgress
         )
     }
@@ -310,6 +328,7 @@ object XrayProcessManager {
         tunFd: Int? = null,
         entryConfigFilePath: String? = null,
         tunFileDescriptor: FileDescriptor? = null,
+        nextHop: EntryGatewayProber.NextHopTarget? = null,
         onVerifyProgress: ((attempt: Int, targetHost: String, elapsedMs: Long) -> Unit)? = null,
         onStage2Starting: (() -> Unit)? = null
     ): Boolean {
@@ -319,7 +338,13 @@ object XrayProcessManager {
         }
 
         if (!entryConfigFilePath.isNullOrEmpty()) {
-            if (!startAndVerifyEntryProcess(context, entryConfigFilePath, onVerifyProgress = onVerifyProgress)) {
+            if (!startAndVerifyEntryProcess(
+                    context = context,
+                    entryConfigFilePath = entryConfigFilePath,
+                    nextHop = nextHop,
+                    onVerifyProgress = onVerifyProgress
+                )
+            ) {
                 return false
             }
             onStage2Starting?.invoke()
@@ -388,20 +413,23 @@ object XrayProcessManager {
                 xrayProcess = null
             }
 
-            if (runDuration > 5000L) {
-                consecutiveFailures = 0
+            val role = if (isEntryCore) "EntryCore" else "MainCore"
+            val roleFailures = if (isEntryCore) {
+                entryConsecutiveFailures = if (runDuration > 5000L) 0 else entryConsecutiveFailures + 1
+                entryConsecutiveFailures
             } else {
-                consecutiveFailures++
+                mainConsecutiveFailures = if (runDuration > 5000L) 0 else mainConsecutiveFailures + 1
+                mainConsecutiveFailures
             }
+            consecutiveFailures = maxOf(entryConsecutiveFailures, mainConsecutiveFailures)
 
-            if (consecutiveFailures > MAX_CONSECUTIVE_RESTARTS) {
-                Log.e(TAG, "Xray process failed $consecutiveFailures times consecutively (<5s runtime). Halting restart loop!")
+            if (roleFailures > MAX_CONSECUTIVE_RESTARTS) {
+                Log.e(TAG, "$role process failed $roleFailures times consecutively (<5s runtime). Halting restart loop!")
                 return@synchronized
             }
 
-            val backoffDelay = (consecutiveFailures * 1000L).coerceAtLeast(300L)
-            val role = if (isEntryCore) "EntryCore" else "MainCore"
-            Log.w(TAG, "$role process terminated unexpectedly! Consecutive failures: $consecutiveFailures. Scheduling restart in ${backoffDelay}ms.")
+            val backoffDelay = (roleFailures * 1000L).coerceAtLeast(300L)
+            Log.w(TAG, "$role process terminated unexpectedly! Consecutive failures: $roleFailures. Scheduling restart in ${backoffDelay}ms.")
             XrayProcessMonitor.scheduleRestartBroadcast(
                 context = context,
                 isEntryCore = isEntryCore,
@@ -446,7 +474,7 @@ object XrayProcessManager {
      * Terminate all running Xray subprocesses asynchronously off the main UI thread.
      */
     fun stopProcess() {
-        consecutiveFailures = 0
+        resetFailureCounters()
         val (pMain, pEntry) = synchronized(this) {
             val procM = xrayProcess
             val procE = entryProcess

@@ -346,6 +346,21 @@ private fun ChainNodeRow(
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
                 )
+                val nodeWarning = when {
+                    profile.fullJsonConfig.isNotEmpty() -> "RAW JSON в цепочке не используется"
+                    index > 0 && (profile.type.equals("WIREGUARD", ignoreCase = true) || profile.type.equals("WG", ignoreCase = true)) ->
+                        "WireGuard на выходе (Hop ${index + 1}) нестабилен поверх прокси"
+                    else -> null
+                }
+                if (nodeWarning != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = nodeWarning,
+                        fontSize = 9.sp,
+                        color = c.warning,
+                        maxLines = 1
+                    )
+                }
             }
 
             Row(

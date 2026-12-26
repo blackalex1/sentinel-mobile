@@ -114,13 +114,27 @@ internal fun VpnManagerService.reloadVpnConfigInternal(forceNewPort: Boolean = f
             emptyList()
         }
 
+        val isMultiHop = VpnManagerService.isChainModeActive && VpnManagerService.activeChainProfiles.size >= 2
+        val newEntryProfile = VpnManagerService.activeChainProfiles.firstOrNull()
+        val canReuseEntry = isMultiHop &&
+            !forceNewPort &&
+            newEntryProfile != null &&
+            activeEntryCredentials != null &&
+            activeEntryProfile == newEntryProfile &&
+            XrayProcessManager.isEntryProcessRunning() &&
+            XrayConfigManager.getEntryConfigFile(this).exists()
+
         // Pre-resolve server hostname for entry node (runs off Main thread via scheduleReload)
         resolvedServerIp = preResolveEntryHostname(resolveEntryTargetProfile().address)
 
         // 1. Re-compile secure configuration file with fresh cryptographically secure credentials
         val currentPort = VpnManagerService._activeCredentials.value?.port ?: 0
+        val runningEntryPort = if (canReuseEntry) activeEntryCredentials?.port else null
         val creds = XrayConfigManager.generateSecureCredentials(
-            excludePorts = if (currentPort > 0) setOf(currentPort) else emptySet()
+            excludePorts = setOfNotNull(
+                currentPort.takeIf { it > 0 },
+                runningEntryPort?.takeIf { it > 0 }
+            )
         )
         VpnManagerService._activeCredentials.value = creds
         VpnManagerService._activePortFlow.value = creds.port
@@ -140,7 +154,8 @@ internal fun VpnManagerService.reloadVpnConfigInternal(forceNewPort: Boolean = f
             lanHttpPort = lanHttpPort,
             lanSocksPort = lanSocksPort,
             lanCreds = lanCreds,
-            tetherIps = tetherIps
+            tetherIps = tetherIps,
+            reuseEntryCreds = if (canReuseEntry) activeEntryCredentials else null
         )
 
         // 2. Restart native Xray core subprocess on active raw FD without revoking VPN interface
@@ -151,48 +166,66 @@ internal fun VpnManagerService.reloadVpnConfigInternal(forceNewPort: Boolean = f
                 Log.e(RELOAD_TAG, "Aborting native Xray core reload: TUN file descriptor is null or invalid")
             } else {
                 val isReloadMultiHop = entryConfigFile != null
-                VpnManagerService._connectionStatusFlow.value = if (isReloadMultiHop) {
-                    VpnConnectionStatus(
-                        phase = VpnPhase.VERIFYING_ENTRY,
+                val restarted = if (canReuseEntry && isReloadMultiHop) {
+                    VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
+                        phase = VpnPhase.STARTING_EXIT,
                         isMultiHop = true,
-                        stageNumber = 1,
+                        stageNumber = 2,
                         totalStages = 2
                     )
-                } else {
-                    VpnConnectionStatus(
-                        phase = VpnPhase.STARTING_EXIT,
-                        isMultiHop = false,
-                        stageNumber = 1,
-                        totalStages = 1
+                    Log.i(RELOAD_TAG, "Reusing healthy EntryCore (Hop 1 unchanged); restarting MainCore seamlessly on Raw FD: $activeRawFd")
+                    XrayProcessManager.startMainProcess(
+                        context = this,
+                        configFilePath = configFile.absolutePath,
+                        tunFd = activeRawFd,
+                        tunFileDescriptor = tunFdSnapshot,
+                        keepEntryProcess = true
                     )
-                }
-                Log.i(RELOAD_TAG, "Restarting native Xray core dynamically using Raw FD: $activeRawFd (entry: ${entryConfigFile?.name})")
-                val restarted = XrayProcessManager.startProcess(
-                    context = this,
-                    configFilePath = configFile.absolutePath,
-                    tunFd = activeRawFd,
-                    entryConfigFilePath = entryConfigFile?.absolutePath,
-                    tunFileDescriptor = tunFdSnapshot,
-                    onVerifyProgress = { attempt, targetHost, elapsedMs ->
-                        VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
+                } else {
+                    VpnManagerService._connectionStatusFlow.value = if (isReloadMultiHop) {
+                        VpnConnectionStatus(
                             phase = VpnPhase.VERIFYING_ENTRY,
                             isMultiHop = true,
                             stageNumber = 1,
-                            totalStages = 2,
-                            probeAttempt = attempt,
-                            elapsedMs = elapsedMs,
-                            targetHost = targetHost
+                            totalStages = 2
                         )
-                    },
-                    onStage2Starting = {
-                        VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
+                    } else {
+                        VpnConnectionStatus(
                             phase = VpnPhase.STARTING_EXIT,
-                            isMultiHop = isReloadMultiHop,
-                            stageNumber = if (isReloadMultiHop) 2 else 1,
-                            totalStages = if (isReloadMultiHop) 2 else 1
+                            isMultiHop = false,
+                            stageNumber = 1,
+                            totalStages = 1
                         )
                     }
-                )
+                    Log.i(RELOAD_TAG, "Restarting native Xray core dynamically using Raw FD: $activeRawFd (entry: ${entryConfigFile?.name})")
+                    XrayProcessManager.startProcess(
+                        context = this,
+                        configFilePath = configFile.absolutePath,
+                        tunFd = activeRawFd,
+                        entryConfigFilePath = entryConfigFile?.absolutePath,
+                        tunFileDescriptor = tunFdSnapshot,
+                        nextHop = if (isReloadMultiHop) resolveSecondChainHopTarget() else null,
+                        onVerifyProgress = { attempt, targetHost, elapsedMs ->
+                            VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
+                                phase = VpnPhase.VERIFYING_ENTRY,
+                                isMultiHop = true,
+                                stageNumber = 1,
+                                totalStages = 2,
+                                probeAttempt = attempt,
+                                elapsedMs = elapsedMs,
+                                targetHost = targetHost
+                            )
+                        },
+                        onStage2Starting = {
+                            VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
+                                phase = VpnPhase.STARTING_EXIT,
+                                isMultiHop = isReloadMultiHop,
+                                stageNumber = if (isReloadMultiHop) 2 else 1,
+                                totalStages = if (isReloadMultiHop) 2 else 1
+                            )
+                        }
+                    )
+                }
                 if (restarted) {
                     VpnManagerService._activeLanSharingCompiled.value = computeLanSharingCompiled(lanHttpPort, lanSocksPort)
                     VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(

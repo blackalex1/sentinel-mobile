@@ -1,11 +1,14 @@
 package com.xprox.sentinel.config
 
+import com.xprox.sentinel.config.persistence.QuickActionsPrefs
+import com.xprox.sentinel.config.persistence.RoutingTablePrefs
 import com.xprox.sentinel.config.persistence.XrayProfilePersistence
 import android.content.Context
-import com.xprox.sentinel.config.persistence.QuickActionsPrefs
 import com.xprox.sentinel.core.SentinelCore
 import com.xprox.sentinel.core.models.CoreRoutingRuleRow
+import com.xprox.sentinel.core.models.RoutingPreset
 import com.xprox.sentinel.core.models.RoutingRule
+import com.xprox.sentinel.data.LanguageManager
 import com.xprox.sentinel.service.threats.ThreatDetectionManager
 
 internal object XrayRoutingCompiler {
@@ -47,17 +50,44 @@ internal object XrayRoutingCompiler {
             }
         }
 
-        addCustomRoutingRules(routingRules, "block", XrayProfilePersistence.loadCustomBlockRules(context))
-        addCustomRoutingRules(routingRules, "direct", XrayProfilePersistence.loadCustomDirectRules(context))
-        addCustomRoutingRules(routingRules, "proxy", XrayProfilePersistence.loadCustomProxyRules(context))
+        val presets = SentinelCore.listPresets()
+        val presetsById = presets.associateBy { it.id }
+        val handledPresetIds = mutableSetOf<String>()
+        var customRulesHandled = false
+
+        val isRu = LanguageManager.currentLanguage.value.code == "ru"
+        val tableRules = RoutingTablePrefs.load(context, isRu)
+
+        for (tableRule in tableRules) {
+            if (tableRule.id == RoutingTablePrefs.CUSTOM_RULES_ID) {
+                customRulesHandled = true
+                if (tableRule.enabled) {
+                    emitAllCustomRules(context, routingRules)
+                }
+                continue
+            }
+            val presetId = RoutingTablePrefs.resolvePresetId(tableRule) ?: continue
+            handledPresetIds.add(presetId)
+            if (!tableRule.enabled) continue
+
+            val summary = presetsById[presetId] ?: continue
+            val fullPreset = SentinelCore.getPreset(presetId) ?: summary
+            val target = QuickActionsPrefs.tableActionToCoreAction(tableRule.action)
+            addPresetRoutingRules(routingRules, target, fullPreset)
+        }
+
+        if (!customRulesHandled) {
+            emitAllCustomRules(context, routingRules)
+        }
 
         val isBypassRu = XrayProfilePersistence.loadBypassRuSites(context)
         val isBypassTorrents = XrayProfilePersistence.loadBypassTorrents(context)
         val isBypassLan = XrayProfilePersistence.loadBypassLan(context)
         val isBlockQuic = XrayProfilePersistence.loadBlockQuic(context)
 
-        for (p in SentinelCore.listPresets()) {
+        for (p in presets) {
             val presetId = p.id
+            if (presetId in handledPresetIds) continue
             val isEnabled = when (presetId) {
                 "ru" -> isBypassRu
                 "bittorrent" -> isBypassTorrents
@@ -68,28 +98,9 @@ internal object XrayRoutingCompiler {
             if (!isEnabled) continue
 
             val savedAction = QuickActionsPrefs.getPresetAction(context, presetId, p.defaultTarget)
-            val target = when (savedAction) {
-                "blocked", "block" -> "block"
-                "vpn", "proxy" -> "proxy"
-                else -> "direct"
-            }
-
+            val target = QuickActionsPrefs.tableActionToCoreAction(savedAction)
             val fullPreset = SentinelCore.getPreset(presetId) ?: p
-            if (!fullPreset.domains.isNullOrEmpty()) {
-                routingRules.add(
-                    RoutingRule(action = target, domains = fullPreset.domains, protocols = fullPreset.protocols, ports = fullPreset.ports)
-                )
-            }
-            if (!fullPreset.ips.isNullOrEmpty()) {
-                routingRules.add(
-                    RoutingRule(action = target, ips = fullPreset.ips, protocols = fullPreset.protocols, ports = fullPreset.ports)
-                )
-            }
-            if (fullPreset.domains.isNullOrEmpty() && fullPreset.ips.isNullOrEmpty() &&
-                (!fullPreset.protocols.isNullOrEmpty() || !fullPreset.ports.isNullOrEmpty())
-            ) {
-                routingRules.add(RoutingRule(action = target, protocols = fullPreset.protocols, ports = fullPreset.ports))
-            }
+            addPresetRoutingRules(routingRules, target, fullPreset)
         }
 
         if (!XrayProfilePersistence.loadBypassMode(context) && allowedApps.isEmpty()) {
@@ -125,6 +136,34 @@ internal object XrayRoutingCompiler {
                 processNames = row.processNames,
                 inboundTags = row.inbounds
             )
+        }
+    }
+
+    private fun emitAllCustomRules(context: Context, routingRules: MutableList<RoutingRule>) {
+        addCustomRoutingRules(routingRules, "block", XrayProfilePersistence.loadCustomBlockRules(context))
+        addCustomRoutingRules(routingRules, "direct", XrayProfilePersistence.loadCustomDirectRules(context))
+        addCustomRoutingRules(routingRules, "proxy", XrayProfilePersistence.loadCustomProxyRules(context))
+    }
+
+    private fun addPresetRoutingRules(
+        routingRules: MutableList<RoutingRule>,
+        target: String,
+        fullPreset: RoutingPreset
+    ) {
+        if (!fullPreset.domains.isNullOrEmpty()) {
+            routingRules.add(
+                RoutingRule(action = target, domains = fullPreset.domains, protocols = fullPreset.protocols, ports = fullPreset.ports)
+            )
+        }
+        if (!fullPreset.ips.isNullOrEmpty()) {
+            routingRules.add(
+                RoutingRule(action = target, ips = fullPreset.ips, protocols = fullPreset.protocols, ports = fullPreset.ports)
+            )
+        }
+        if (fullPreset.domains.isNullOrEmpty() && fullPreset.ips.isNullOrEmpty() &&
+            (!fullPreset.protocols.isNullOrEmpty() || !fullPreset.ports.isNullOrEmpty())
+        ) {
+            routingRules.add(RoutingRule(action = target, protocols = fullPreset.protocols, ports = fullPreset.ports))
         }
     }
 

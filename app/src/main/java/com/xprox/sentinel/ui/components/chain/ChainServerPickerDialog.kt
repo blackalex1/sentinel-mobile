@@ -276,6 +276,21 @@ private fun ServerPickerItem(
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
                 )
+                val chainHint = when {
+                    profile.fullJsonConfig.isNotEmpty() -> "RAW JSON не поддерживается в цепи (базовые поля)"
+                    profile.type.equals("WIREGUARD", ignoreCase = true) || profile.type.equals("WG", ignoreCase = true) ->
+                        "WireGuard: рекомендуется только как Hop 1"
+                    else -> null
+                }
+                if (chainHint != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = chainHint,
+                        fontSize = 9.5.sp,
+                        color = c.warning,
+                        maxLines = 1
+                    )
+                }
             }
 
             Surface(

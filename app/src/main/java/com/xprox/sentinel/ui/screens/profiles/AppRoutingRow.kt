@@ -148,7 +148,9 @@ fun AppRoutingRow(
                         onDismissRequest = { menuExpanded = false },
                         modifier = Modifier.background(c.bgSurfaceElevated)
                     ) {
-                        AppRouteAction.entries.forEach { act ->
+                        AppRouteAction.entries
+                            .filter { it != AppRouteAction.BLOCK }
+                            .forEach { act ->
                             DropdownMenuItem(
                                 text = {
                                     Text(

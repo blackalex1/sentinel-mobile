@@ -21,19 +21,38 @@ object QuickActionsPrefs {
     }
 
     fun getPresetAction(context: Context, presetId: String, defaultTarget: String): String {
-        val actionKey = if (presetId == "bittorrent") "action_bt" else "action_$presetId"
+        val actionKey = actionKeyFor(presetId)
         return prefs(context).getString(actionKey, defaultTarget)?.lowercase()
             ?: defaultTarget.lowercase()
     }
 
     fun setPresetAction(context: Context, keySuffix: String, action: String) {
-        prefs(context).edit().putString("action_$keySuffix", action).apply()
+        prefs(context).edit().putString(actionKeyFor(keySuffix), action).apply()
+    }
+
+    fun syncPresetState(context: Context, presetId: String, enabled: Boolean, tableAction: String) {
+        prefs(context).edit()
+            .putBoolean("enabled_$presetId", enabled)
+            .putString(actionKeyFor(presetId), tableAction)
+            .apply()
     }
 
     fun syncIpServiceAction(context: Context, enabled: Boolean, action: String) {
-        prefs(context).edit()
-            .putBoolean("enabled_ip_service", enabled)
-            .putString("action_ip_service", action)
-            .apply()
+        syncPresetState(context, "ip_checkers", enabled, action)
+    }
+
+    fun actionKeyFor(presetId: String): String =
+        if (presetId == "bittorrent") "action_bt" else "action_$presetId"
+
+    fun tableActionToCoreAction(tableAction: String): String = when (tableAction.uppercase()) {
+        "BLOCKED", "BLOCK" -> "block"
+        "VPN", "PROXY" -> "proxy"
+        else -> "direct"
+    }
+
+    fun coreActionToTableAction(coreAction: String): String = when (coreAction.lowercase()) {
+        "block", "blocked" -> "BLOCKED"
+        "proxy", "vpn" -> "VPN"
+        else -> "DIRECT"
     }
 }

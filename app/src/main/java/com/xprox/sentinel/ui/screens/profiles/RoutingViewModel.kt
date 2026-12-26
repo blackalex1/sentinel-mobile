@@ -51,12 +51,6 @@ class RoutingViewModel(application: Application) : AndroidViewModel(application)
     private val _customBlockRules = MutableStateFlow<List<String>>(emptyList())
     val customBlockRules: StateFlow<List<String>> = _customBlockRules.asStateFlow()
 
-    private val _geoIpRules = MutableStateFlow<Set<String>>(emptySet())
-    val geoIpRules: StateFlow<Set<String>> = _geoIpRules.asStateFlow()
-
-    private val _geoSiteRules = MutableStateFlow<Set<String>>(emptySet())
-    val geoSiteRules: StateFlow<Set<String>> = _geoSiteRules.asStateFlow()
-
     private val _corePresets = MutableStateFlow<List<RoutingPreset>>(emptyList())
     val corePresets: StateFlow<List<RoutingPreset>> = _corePresets.asStateFlow()
 
@@ -82,11 +76,6 @@ class RoutingViewModel(application: Application) : AndroidViewModel(application)
 
         VpnManagerService.allowedAppsList = XrayProfilePersistence.loadAllowedApps(appContext)
         VpnManagerService.isBypassMode = XrayProfilePersistence.loadBypassMode(appContext)
-        VpnManagerService.geoipRulesList = XrayProfilePersistence.loadGeoIpRules(appContext)
-        VpnManagerService.geositeRulesList = XrayProfilePersistence.loadGeoSiteRules(appContext)
-
-        _geoIpRules.value = VpnManagerService.geoipRulesList.toSet()
-        _geoSiteRules.value = VpnManagerService.geositeRulesList.toSet()
 
         val isRu = LanguageManager.currentLanguage.value.code == "ru"
         _tableRules.value = RoutingTablePrefs.load(appContext, isRu)
@@ -125,13 +114,16 @@ class RoutingViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setPresetChecked(presetId: String, checked: Boolean) {
-        QuickActionsPrefs.prefs(appContext).edit().putBoolean("enabled_$presetId", checked).apply()
+        QuickActionsPrefs.setPresetEnabled(appContext, presetId, checked)
         when (presetId) {
             "ru" -> XrayProfilePersistence.saveBypassRuSites(appContext, checked)
             "bittorrent" -> XrayProfilePersistence.saveBypassTorrents(appContext, checked)
             "lan" -> XrayProfilePersistence.saveBypassLan(appContext, checked)
             "quic" -> XrayProfilePersistence.saveBlockQuic(appContext, checked)
         }
+        val isRu = LanguageManager.currentLanguage.value.code == "ru"
+        RoutingTablePrefs.syncPresetState(appContext, presetId, isRu, enabled = checked)
+        _tableRules.value = RoutingTablePrefs.load(appContext, isRu)
         _presetStates.update { map ->
             val curAction = map[presetId]?.second ?: QuickAction.DIRECT
             map + (presetId to (checked to curAction))
@@ -140,8 +132,10 @@ class RoutingViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setPresetAction(presetId: String, action: QuickAction) {
-        val actionKey = if (presetId == "bittorrent") "action_bt" else "action_$presetId"
-        QuickActionsPrefs.prefs(appContext).edit().putString(actionKey, action.name).apply()
+        QuickActionsPrefs.setPresetAction(appContext, presetId, action.name)
+        val isRu = LanguageManager.currentLanguage.value.code == "ru"
+        RoutingTablePrefs.syncPresetState(appContext, presetId, isRu, action = action.name)
+        _tableRules.value = RoutingTablePrefs.load(appContext, isRu)
         _presetStates.update { map ->
             val curChecked = map[presetId]?.first ?: false
             map + (presetId to (curChecked to action))
@@ -152,6 +146,16 @@ class RoutingViewModel(application: Application) : AndroidViewModel(application)
     fun updateTableRules(updated: List<RoutingTableRule>) {
         _tableRules.value = updated
         RoutingTablePrefs.save(appContext, updated)
+        _presetStates.update { current ->
+            val mutable = current.toMutableMap()
+            for (rule in updated) {
+                val presetId = RoutingTablePrefs.resolvePresetId(rule) ?: continue
+                val existing = mutable[presetId]
+                val action = parseQuickAction(rule.action, existing?.second ?: QuickAction.DIRECT)
+                mutable[presetId] = rule.enabled to action
+            }
+            mutable
+        }
         reloadVpnConfig()
     }
 
@@ -194,24 +198,6 @@ class RoutingViewModel(application: Application) : AndroidViewModel(application)
                 XrayProfilePersistence.saveCustomBlockRules(appContext, nextList)
             }
         }
-        reloadVpnConfig()
-    }
-
-    fun toggleGeoIpRule(preset: String, checked: Boolean) {
-        val nextSet = _geoIpRules.value.toMutableSet()
-        if (checked) nextSet.add(preset) else nextSet.remove(preset)
-        _geoIpRules.value = nextSet
-        VpnManagerService.geoipRulesList = nextSet.toList()
-        XrayProfilePersistence.saveGeoIpRules(appContext, nextSet.toList())
-        reloadVpnConfig()
-    }
-
-    fun toggleGeoSiteRule(preset: String, checked: Boolean) {
-        val nextSet = _geoSiteRules.value.toMutableSet()
-        if (checked) nextSet.add(preset) else nextSet.remove(preset)
-        _geoSiteRules.value = nextSet
-        VpnManagerService.geositeRulesList = nextSet.toList()
-        XrayProfilePersistence.saveGeoSiteRules(appContext, nextSet.toList())
         reloadVpnConfig()
     }
 

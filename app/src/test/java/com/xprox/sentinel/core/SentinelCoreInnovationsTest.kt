@@ -20,7 +20,7 @@ class SentinelCoreInnovationsTest {
     @Test
     fun testEngineVersionMatchesLatestCore() {
         val version = SentinelCore.getEngineVersion()
-        assertEquals("Loaded native Sentinel-Core DLL version must match 0.0.31", "0.0.31", version)
+        assertEquals("Loaded native Sentinel-Core DLL version must match 0.0.32-beta", "0.0.32-beta", version)
     }
 
     @Test

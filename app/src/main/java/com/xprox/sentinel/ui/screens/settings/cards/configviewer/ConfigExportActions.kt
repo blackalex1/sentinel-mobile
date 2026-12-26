@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.core.content.FileProvider
 import com.xprox.sentinel.config.XrayConfigManager
+import com.xprox.sentinel.config.persistence.XrayProfilePersistence
 import com.xprox.sentinel.service.xray.XrayProcessManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,31 @@ suspend fun readConfigViewerDiskState(
     isVpnActive: Boolean
 ): ConfigViewerDiskState = withContext(Dispatchers.IO) {
     try {
+        val isRunningNow = XrayProcessManager.isProcessRunning() || isVpnActive
+        if (!isRunningNow) {
+            val isChainPreview = XrayProfilePersistence.loadChainEnabled(context) &&
+                XrayProfilePersistence.resolveChainProfiles(context).size >= 2
+            val (mainPreview, mainErr) = XrayConfigManager.buildPreviewConfigJson(context)
+            val (entryPreview, entryErr) = if (isChainPreview) {
+                XrayConfigManager.buildPreviewEntryGatewayJson(context)
+            } else {
+                "" to null
+            }
+            if (mainPreview.isNotBlank()) {
+                return@withContext ConfigViewerDiskState(
+                    isLiveConfig = false,
+                    isChainMode = isChainPreview && entryPreview.isNotBlank(),
+                    hop1Json = entryPreview,
+                    hop2Json = mainPreview,
+                    hop1FileSize = entryPreview.toByteArray(Charsets.UTF_8).size.toLong(),
+                    hop2FileSize = mainPreview.toByteArray(Charsets.UTF_8).size.toLong(),
+                    hop1LastModified = System.currentTimeMillis(),
+                    hop2LastModified = System.currentTimeMillis(),
+                    errorMessage = entryErr ?: mainErr
+                )
+            }
+        }
+
         val entryFile = XrayConfigManager.getEntryConfigFile(context)
         val activeFile = XrayConfigManager.getActiveConfigFile(context)
 
@@ -85,7 +111,7 @@ suspend fun readConfigViewerDiskState(
         }
 
         ConfigViewerDiskState(
-            isLiveConfig = XrayProcessManager.isProcessRunning() || isVpnActive,
+            isLiveConfig = isRunningNow,
             isChainMode = hasEntryFile,
             hop1Json = hop1Json,
             hop2Json = hop2Json,

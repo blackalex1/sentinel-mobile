@@ -52,7 +52,8 @@ internal fun VpnManagerService.handleRestartProcessActionInternal(intent: Intent
                 activeRawFd = activeRawFd,
                 entryConfigFile = entryFile,
                 tunFileDescriptor = if (activeRawFd == 0) vpnInterface?.fileDescriptor else null,
-                keepAliveEntry = isChainActive && !isEntryCoreCrash && XrayProcessManager.isEntryProcessRunning()
+                keepAliveEntry = isChainActive && !isEntryCoreCrash && XrayProcessManager.isEntryProcessRunning(),
+                nextHop = resolveSecondChainHopTarget()
             )
             if (!restarted) {
                 reloadVpnConfigInternal()
@@ -63,6 +64,7 @@ internal fun VpnManagerService.handleRestartProcessActionInternal(intent: Intent
 
 internal fun VpnManagerService.startVpnInternal() {
     if (VpnManagerService._isRunningFlow.value || userCancelledConnect) return
+    XrayProcessManager.resetFailureCounters()
 
     val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
     wakeLock?.release()
@@ -124,8 +126,9 @@ internal fun VpnManagerService.startVpnInternal() {
         )
 
         val isMultiHop = entryConfigFile != null
+        val secondHopTarget = if (isMultiHop) resolveSecondChainHopTarget() else null
         if (entryConfigFile != null && XrayProcessManager.isInstalled(this)) {
-            if (!verifyAndStartEntryStage(entryConfigFile)) return
+            if (!verifyAndStartEntryStage(entryConfigFile, secondHopTarget)) return
         }
 
         VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
@@ -169,7 +172,10 @@ internal fun VpnManagerService.startVpnInternal() {
     }
 }
 
-private fun VpnManagerService.verifyAndStartEntryStage(entryConfigFile: File): Boolean {
+private fun VpnManagerService.verifyAndStartEntryStage(
+    entryConfigFile: File,
+    nextHop: com.xprox.sentinel.service.xray.EntryGatewayProber.NextHopTarget? = null
+): Boolean {
     VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
         phase = VpnPhase.VERIFYING_ENTRY,
         isMultiHop = true,
@@ -183,6 +189,7 @@ private fun VpnManagerService.verifyAndStartEntryStage(entryConfigFile: File): B
     val entryVerified = XrayProcessManager.startAndVerifyEntryProcess(
         context = this,
         entryConfigFilePath = entryConfigFile.absolutePath,
+        nextHop = nextHop,
         onVerifyProgress = { attempt, targetHost, elapsedMs ->
             VpnManagerService._connectionStatusFlow.value = VpnConnectionStatus(
                 phase = VpnPhase.VERIFYING_ENTRY,
@@ -319,6 +326,8 @@ internal fun VpnManagerService.stopVpnInternal(preserveErrorStatus: Boolean = fa
     SentinelPairingCoordinator.releaseFromVpn()
     protectServer?.stop()
     protectServer = null
+    activeEntryCredentials = null
+    activeEntryProfile = null
     HotspotNotificationHelper.dismissHotspotProxyingNotification(this)
     XrayProfilePersistence.setHotspotActiveSession(null)
 

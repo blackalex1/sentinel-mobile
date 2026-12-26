@@ -156,10 +156,6 @@ object XrayProfilePersistence {
     fun loadAllowedApps(context: Context): List<String> = SentinelRoutingAndSecurityPrefs.loadAllowedApps(context)
     fun saveBypassMode(context: Context, bypass: Boolean) = SentinelRoutingAndSecurityPrefs.saveBypassMode(context, bypass)
     fun loadBypassMode(context: Context): Boolean = SentinelRoutingAndSecurityPrefs.loadBypassMode(context)
-    fun saveGeoIpRules(context: Context, rules: List<String>) = SentinelRoutingAndSecurityPrefs.saveGeoIpRules(context, rules)
-    fun loadGeoIpRules(context: Context): List<String> = SentinelRoutingAndSecurityPrefs.loadGeoIpRules(context)
-    fun saveGeoSiteRules(context: Context, rules: List<String>) = SentinelRoutingAndSecurityPrefs.saveGeoSiteRules(context, rules)
-    fun loadGeoSiteRules(context: Context): List<String> = SentinelRoutingAndSecurityPrefs.loadGeoSiteRules(context)
 
     fun saveLanSharing(context: Context, enabled: Boolean) = SentinelLanAndProxyPrefs.saveLanSharing(context, enabled)
     fun loadLanSharing(context: Context): Boolean = SentinelLanAndProxyPrefs.loadLanSharing(context)

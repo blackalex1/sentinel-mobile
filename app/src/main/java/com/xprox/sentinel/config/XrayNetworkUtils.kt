@@ -73,6 +73,10 @@ internal object XrayNetworkUtils {
     fun isIpOrGeoIpMatcher(value: String): Boolean {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) return false
+        if (trimmed.startsWith("ext:")) {
+            val filePart = trimmed.removePrefix("ext:").substringBefore(':', "")
+            return filePart.contains("geoip", ignoreCase = true)
+        }
         return trimmed.startsWith("geoip:") || trimmed.contains('/') || isNumericIpAddress(trimmed)
     }
 

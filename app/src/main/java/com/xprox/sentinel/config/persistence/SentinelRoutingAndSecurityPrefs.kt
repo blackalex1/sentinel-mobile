@@ -5,8 +5,6 @@ import android.content.Context
 internal object SentinelRoutingAndSecurityPrefs {
     private const val KEY_ALLOWED_APPS = "xprox_allowed_apps_list"
     private const val KEY_BYPASS_MODE = "xprox_bypass_mode_flag"
-    private const val KEY_GEOIP_RULES = "xprox_geoip_rules_list"
-    private const val KEY_GEOSITE_RULES = "xprox_geosite_rules_list"
     private const val KEY_DNS_SERVERS = "xprox_dns_servers_list"
     private const val KEY_BLOCKED_THREAT_APPS = "xprox_blocked_threat_apps"
     private const val KEY_FLAGGED_SYSTEM_APPS = "xprox_flagged_system_apps"
@@ -49,18 +47,6 @@ internal object SentinelRoutingAndSecurityPrefs {
 
     fun loadBypassMode(context: Context): Boolean =
         SentinelPrefsStore.getEncryptedPrefs(context).getBoolean(KEY_BYPASS_MODE, true)
-
-    fun saveGeoIpRules(context: Context, rules: List<String>) =
-        SentinelPrefsStore.saveStringList(context, KEY_GEOIP_RULES, rules)
-
-    fun loadGeoIpRules(context: Context): List<String> =
-        SentinelPrefsStore.loadStringList(context, KEY_GEOIP_RULES, listOf("geoip:private", "geoip:ru"))
-
-    fun saveGeoSiteRules(context: Context, rules: List<String>) =
-        SentinelPrefsStore.saveStringList(context, KEY_GEOSITE_RULES, rules)
-
-    fun loadGeoSiteRules(context: Context): List<String> =
-        SentinelPrefsStore.loadStringList(context, KEY_GEOSITE_RULES, listOf("geosite:google", "geosite:category-ads-all"))
 
     fun saveDnsServers(context: Context, servers: List<String>) =
         SentinelPrefsStore.saveStringList(context, KEY_DNS_SERVERS, servers)

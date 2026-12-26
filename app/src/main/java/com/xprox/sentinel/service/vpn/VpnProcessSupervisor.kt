@@ -19,7 +19,8 @@ object VpnProcessSupervisor {
         activeRawFd: Int,
         entryConfigFile: File? = null,
         tunFileDescriptor: java.io.FileDescriptor? = null,
-        keepAliveEntry: Boolean = false
+        keepAliveEntry: Boolean = false,
+        nextHop: com.xprox.sentinel.service.xray.EntryGatewayProber.NextHopTarget? = null
     ): Boolean {
         if (!XrayProcessManager.isInstalled(context)) {
             Log.e(TAG, "Xray binary is not installed")
@@ -52,7 +53,8 @@ object VpnProcessSupervisor {
                     configFilePath = configFile.absolutePath,
                     tunFd = activeRawFd,
                     entryConfigFilePath = entryConfigFile?.absolutePath,
-                    tunFileDescriptor = tunFileDescriptor
+                    tunFileDescriptor = tunFileDescriptor,
+                    nextHop = nextHop
                 )
             }
             if (started) {

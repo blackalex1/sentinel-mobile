@@ -83,8 +83,6 @@ object XrayConfigManager {
         creds: LocalProxyCredentials,
         allowedApps: List<String> = emptyList(),
         blockedApps: List<String> = emptyList(),
-        geoipRules: List<String> = emptyList(),
-        geositeRules: List<String> = emptyList(),
         lanAuthEnabled: Boolean = false,
         lanCreds: LocalProxyCredentials? = null,
         tetheringIps: List<String> = emptyList(),
@@ -109,12 +107,22 @@ object XrayConfigManager {
         } else chainProfiles
 
         val activeTargetProfile = if (isChain) effectiveChain!!.last() else profile
+        val sniffEnabled = XrayProfilePersistence.loadSniffingEnabled(context)
+        val sniffDestOverride = buildList {
+            if (XrayProfilePersistence.loadSniffHttp(context)) add("http")
+            if (XrayProfilePersistence.loadSniffTls(context)) add("tls")
+            if (XrayProfilePersistence.loadSniffQuic(context)) add("quic")
+        }
+        val sniffRouteOnly = XrayProfilePersistence.loadSniffRouteOnly(context)
         val clientInbound = ClientInboundSpec(
             mode = "mobile_vpn",
             socksPort = creds.port,
             authEnabled = true,
             authUsername = creds.username,
             authPassword = creds.token,
+            sniffingDisabled = !sniffEnabled || sniffDestOverride.isEmpty(),
+            sniffDestOverride = sniffDestOverride,
+            sniffRouteOnly = sniffRouteOnly,
             lanSharingEnabled = XrayProfilePersistence.loadLanSharing(context),
             lanHttpPort = if (XrayProfilePersistence.loadLanSharingHttp(context)) lanHttpPort else 0,
             lanSocksPort = if (XrayProfilePersistence.loadLanSharingSocks(context)) lanSocksPort else 0,
@@ -139,7 +147,8 @@ object XrayConfigManager {
         )
 
         val routingSpec = RoutingSpec(
-            defaultAction = if (profile.type.equals("DIRECT", ignoreCase = true)) "direct" else "proxy",
+            defaultAction = if (!isChain && profile.type.equals("DIRECT", ignoreCase = true)) "direct" else "proxy",
+            domainStrategy = "IPOnDemand",
             rules = routingRules,
             autoDetectInterface = true,
             overrideDns = true
@@ -180,8 +189,6 @@ object XrayConfigManager {
         creds: LocalProxyCredentials,
         allowedApps: List<String> = emptyList(),
         blockedApps: List<String> = emptyList(),
-        geoipRules: List<String> = emptyList(),
-        geositeRules: List<String> = emptyList(),
         lanAuthEnabled: Boolean = false,
         lanCreds: LocalProxyCredentials? = null,
         tetheringIps: List<String> = emptyList(),
@@ -198,8 +205,6 @@ object XrayConfigManager {
             creds = creds,
             allowedApps = allowedApps,
             blockedApps = blockedApps,
-            geoipRules = geoipRules,
-            geositeRules = geositeRules,
             lanAuthEnabled = lanAuthEnabled,
             lanCreds = lanCreds,
             tetheringIps = tetheringIps,
@@ -273,8 +278,6 @@ object XrayConfigManager {
                 creds = creds,
                 allowedApps = XrayProfilePersistence.loadAllowedApps(context),
                 blockedApps = XrayProfilePersistence.loadBlockedApps(context).toList(),
-                geoipRules = XrayProfilePersistence.loadGeoIpRules(context),
-                geositeRules = XrayProfilePersistence.loadGeoSiteRules(context),
                 lanAuthEnabled = isLanAuth,
                 lanCreds = lanCreds,
                 lanHttpPort = if (XrayProfilePersistence.loadLanSharingHttp(context)) XrayProfilePersistence.loadLanSharingHttpPort(context) else 0,

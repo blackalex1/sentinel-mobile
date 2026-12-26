@@ -114,19 +114,15 @@ class VpnManagerService : VpnService() {
         var allowedAppsList = listOf<String>()
         var blockedAppsList = listOf<String>()
         var isBypassMode = true
-        var geoipRulesList = listOf("geoip:private", "geoip:ru")
-        var geositeRulesList = listOf("geosite:google", "geosite:category-ads-all")
 
         fun loadRoutingRules(context: Context) {
             try {
                 allowedAppsList = XrayProfilePersistence.loadAllowedApps(context)
                 blockedAppsList = XrayProfilePersistence.loadBlockedApps(context).toList()
                 isBypassMode = XrayProfilePersistence.loadBypassMode(context)
-                geoipRulesList = XrayProfilePersistence.loadGeoIpRules(context)
-                geositeRulesList = XrayProfilePersistence.loadGeoSiteRules(context)
                 Log.d(
                     TAG,
-                    "Loaded routing rules from persistence: ${geoipRulesList.size} geoip, ${geositeRulesList.size} geosite, ${allowedAppsList.size} allowed apps, bypassMode=$isBypassMode"
+                    "Loaded routing rules from persistence: ${allowedAppsList.size} allowed apps, ${blockedAppsList.size} blocked apps, bypassMode=$isBypassMode"
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load routing rules from persistence", e)
@@ -167,6 +163,12 @@ class VpnManagerService : VpnService() {
     internal var captureProxyServer: CaptureProxyServer? = null
     internal var activeCapturePort: Int = 0
     internal var protectServer: ProtectServer? = null
+
+    @Volatile
+    internal var activeEntryCredentials: LocalProxyCredentials? = null
+
+    @Volatile
+    internal var activeEntryProfile: ServerProfile? = null
 
     // WakeLock keeps CPU active during VPN session to prevent Doze from killing Xray
     internal var wakeLock: PowerManager.WakeLock? = null

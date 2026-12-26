@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.xprox.sentinel.config.model.RoutingTableRule
+import com.xprox.sentinel.config.persistence.RoutingTablePrefs
 import com.xprox.sentinel.ui.designsystem.tokens.SentinelColors
 
 @Composable
@@ -35,10 +36,12 @@ internal fun DragGripDots(
 internal fun ruleActionColor(action: String, c: SentinelColors): Color = when (action) {
     "BLOCKED" -> c.danger
     "DIRECT" -> c.success
+    "CUSTOM" -> c.secondary
     else -> c.primary
 }
 
 internal fun resolveRuleIcon(rule: RoutingTableRule): ImageVector = when {
+    rule.id == RoutingTablePrefs.CUSTOM_RULES_ID -> Icons.Default.Tune
     rule.id == "1" || rule.name.contains("BitTorrent", ignoreCase = true) -> Icons.Default.Download
     rule.id == "2" || rule.name.contains("IP", ignoreCase = true) -> Icons.Default.Dns
     rule.id == "3" || rule.name.contains("RU", ignoreCase = true) || rule.name.contains("Росси", ignoreCase = true) -> Icons.Default.Public
@@ -47,6 +50,8 @@ internal fun resolveRuleIcon(rule: RoutingTableRule): ImageVector = when {
 }
 
 internal fun resolveMatcherLabel(rule: RoutingTableRule, isRu: Boolean): String = when {
+    rule.id == RoutingTablePrefs.CUSTOM_RULES_ID ->
+        if (isRu) "свои домены и IP (блок снизу)" else "custom domains & IPs (below)"
     rule.id == "1" || rule.conditions.equals("BitTorrent", ignoreCase = true) -> "protocol: bittorrent"
     rule.id == "2" || rule.conditions.equals("IP Checkers", ignoreCase = true) ->
         if (isRu) "чекеры IP-адреса" else "ip-checker domains"

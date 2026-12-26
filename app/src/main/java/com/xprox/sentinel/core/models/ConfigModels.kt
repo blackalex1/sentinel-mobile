@@ -94,6 +94,9 @@ data class ClientInboundSpec(
     @SerialName("authEnabled") val authEnabled: Boolean = false,
     @SerialName("authUsername") val authUsername: String? = null,
     @SerialName("authPassword") val authPassword: String? = null,
+    @SerialName("sniffingDisabled") val sniffingDisabled: Boolean = false,
+    @SerialName("sniffDestOverride") val sniffDestOverride: List<String>? = null,
+    @SerialName("sniffRouteOnly") val sniffRouteOnly: Boolean? = null,
     @SerialName("tunInterfaceName") val tunInterfaceName: String? = null,
     @SerialName("tunStack") val tunStack: String? = null,
     @SerialName("mtu") val mtu: Int = 0,
@@ -122,6 +125,7 @@ data class ServerInboundSpec(
 @Serializable
 data class RoutingSpec(
     @SerialName("defaultAction") val defaultAction: String = "proxy", // proxy, direct, block
+    @SerialName("domainStrategy") val domainStrategy: String? = null,
     @SerialName("rules") val rules: List<RoutingRule> = emptyList(),
     @SerialName("autoDetectInterface") val autoDetectInterface: Boolean = true,
     @SerialName("overrideDns") val overrideDns: Boolean = true,

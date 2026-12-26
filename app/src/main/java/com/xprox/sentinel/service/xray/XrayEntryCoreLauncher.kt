@@ -18,6 +18,7 @@ internal object XrayEntryCoreLauncher {
         context: Context,
         entryConfigFilePath: String,
         readinessTimeoutMs: Long = 15_000L,
+        nextHop: EntryGatewayProber.NextHopTarget? = null,
         onVerifyProgress: ((attempt: Int, targetHost: String, elapsedMs: Long) -> Unit)? = null
     ): Boolean {
         XrayProcessManager.updateLastEntryFailureReason(null)
@@ -85,7 +86,8 @@ internal object XrayEntryCoreLauncher {
             onAttemptLog = { msg -> XrayProcessManager.emitProcessBanner(logFile, "[MultiHop] $msg") },
             onProgress = { attempt, targetHost, elapsedMs ->
                 onVerifyProgress?.invoke(attempt, targetHost, elapsedMs)
-            }
+            },
+            nextHop = nextHop
         )
 
         if (!probeResult.ready) {

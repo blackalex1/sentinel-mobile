@@ -246,6 +246,18 @@ class MultihopSentinelConnectTest {
 
         val outboundsText = root["outbounds"].toString()
         assertTrue("Compiled outbounds must include exit hop address", outboundsText.contains("hop2-exit.example.com"))
+        val outboundsArr = root["outbounds"]!!.jsonArray
+        for (obEl in outboundsArr) {
+            val ob = obEl.jsonObject
+            val proto = ob["protocol"]?.jsonPrimitive?.content
+            if (proto == "vless" || proto == "socks") {
+                val st = ob["settings"]!!.jsonObject
+                assertNull("Xray 26.12+ $proto outbound must use flat settings without vnext", st["vnext"])
+                assertNull("Xray 26.12+ $proto outbound must use flat settings without servers", st["servers"])
+                assertNotNull("Xray 26.12+ $proto outbound must have flat address", st["address"])
+                assertNotNull("Xray 26.12+ $proto outbound must have flat port", st["port"])
+            }
+        }
     }
 
     @Test
@@ -356,6 +368,90 @@ class MultihopSentinelConnectTest {
             outbounds.any {
                 it.jsonObject["protocol"]?.jsonPrimitive?.content == "freedom" &&
                     it.jsonObject["tag"]?.jsonPrimitive?.content == "direct"
+            }
+        )
+    }
+
+    @Test
+    fun buildConfigSpec_multiHopWithDirectSelectedProfile_forcesProxyDefaultAction() {
+        val directProfile = ServerProfile(
+            id = "direct-1",
+            name = "DirectSelected",
+            address = "127.0.0.1",
+            port = 10808,
+            type = "DIRECT"
+        )
+        val hop1 = ServerProfile(
+            id = "hop-1",
+            name = "EntryHop",
+            address = "hop1.example.com",
+            port = 443,
+            type = "VLESS",
+            uuid = "11111111-1111-1111-1111-111111111111",
+            security = "tls",
+            network = "tcp"
+        )
+        val hop2 = ServerProfile(
+            id = "hop-2",
+            name = "ExitHop",
+            address = "hop2.example.com",
+            port = 443,
+            type = "TROJAN",
+            password = "secret",
+            security = "tls",
+            network = "tcp"
+        )
+        val creds = LocalProxyCredentials(port = 10808, username = "u", token = "p")
+        val entryCreds = LocalProxyCredentials(port = 18991, username = "eu", token = "ep")
+
+        val singleDirectSpec = XrayConfigManager.buildConfigSpec(
+            context = mockContext,
+            profile = directProfile,
+            creds = creds,
+            chainProfiles = null
+        )
+        assertEquals("direct", singleDirectSpec.routing?.defaultAction)
+
+        val chainSpec = XrayConfigManager.buildConfigSpec(
+            context = mockContext,
+            profile = directProfile,
+            creds = creds,
+            chainProfiles = listOf(hop1, hop2),
+            entryHopCreds = entryCreds
+        )
+        assertEquals("proxy", chainSpec.routing?.defaultAction)
+        assertEquals("IPOnDemand", chainSpec.routing?.domainStrategy)
+    }
+
+    @Test
+    fun compileEntryGatewayConfig_rawJsonEntryNode_addsExplicitProxyFallbackRouting() {
+        assertTrue("Native Sentinel-Core engine must be loaded!", SentinelCore.isAvailable())
+        val rawHop1 = """
+            {
+              "inbounds": [{"tag": "tun-in", "protocol": "tun"}],
+              "outbounds": [{"tag": "vless-entry", "protocol": "vless", "settings": {}}]
+            }
+        """.trimIndent()
+        val hop1 = ServerProfile(
+            id = "hop-raw",
+            name = "RawEntry",
+            address = "hop1.example.com",
+            port = 443,
+            type = "VLESS",
+            fullJsonConfig = rawHop1
+        )
+        val entryCreds = LocalProxyCredentials(port = 18992, username = "eu2", token = "ep2")
+
+        val entryFile = XrayConfigManager.compileEntryGatewayConfig(mockContext, hop1, entryCreds)
+        val root = json.parseToJsonElement(entryFile.readText(Charsets.UTF_8)).jsonObject
+        val routingObj = root["routing"]?.jsonObject
+        assertNotNull("Raw EntryCore config must receive explicit routing object", routingObj)
+        val rules = routingObj!!["rules"]?.jsonArray.orEmpty()
+        assertTrue(
+            "EntryCore raw JSON must route fallback socks-in traffic to vless-entry",
+            rules.any {
+                val r = it.jsonObject
+                r["outboundTag"]?.jsonPrimitive?.content == "vless-entry"
             }
         )
     }

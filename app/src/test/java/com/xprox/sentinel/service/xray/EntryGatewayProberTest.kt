@@ -233,4 +233,165 @@ class EntryGatewayProberTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `waitUntilReady uses direct SOCKS5 CONNECT with auth to TCP nextHop without hitting port 80`() {
+        val requestedPorts = mutableListOf<Int>()
+        val requestedHosts = mutableListOf<String>()
+        var sawAuth = false
+
+        val mockSocks = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val executor = Executors.newSingleThreadExecutor()
+        val future = executor.submit {
+            while (!mockSocks.isClosed) {
+                try {
+                    mockSocks.accept().use { client ->
+                        client.soTimeout = 2000
+                        val inp = client.getInputStream()
+                        val out = client.getOutputStream()
+
+                        val ver = inp.read()
+                        val nMethods = inp.read()
+                        if (ver != 0x05 || nMethods <= 0) return@use
+                        val methods = ByteArray(nMethods)
+                        var mOff = 0
+                        while (mOff < nMethods) {
+                            val r = inp.read(methods, mOff, nMethods - mOff)
+                            if (r < 0) return@use
+                            mOff += r
+                        }
+                        if (methods.any { it.toInt() == 0x02 }) {
+                            out.write(byteArrayOf(0x05, 0x02))
+                            out.flush()
+                            val authVer = inp.read()
+                            val uLen = inp.read()
+                            val uBytes = ByteArray(uLen).also { inp.read(it) }
+                            val pLen = inp.read()
+                            val pBytes = ByteArray(pLen).also { inp.read(it) }
+                            sawAuth = authVer == 0x01 &&
+                                String(uBytes, Charsets.UTF_8) == "entry-u" &&
+                                String(pBytes, Charsets.UTF_8) == "entry-p"
+                            out.write(byteArrayOf(0x01, if (sawAuth) 0x00 else 0x01))
+                            out.flush()
+                            if (!sawAuth) return@use
+                        } else {
+                            out.write(byteArrayOf(0x05, 0x00))
+                            out.flush()
+                        }
+
+                        val reqHdr = ByteArray(4)
+                        var hOff = 0
+                        while (hOff < 4) {
+                            val r = inp.read(reqHdr, hOff, 4 - hOff)
+                            if (r < 0) return@use
+                            hOff += r
+                        }
+                        val atyp = reqHdr[3].toInt() and 0xFF
+                        val host = when (atyp) {
+                            0x01 -> {
+                                val ip = ByteArray(4).also { inp.read(it) }
+                                InetAddress.getByAddress(ip).hostAddress ?: ""
+                            }
+                            0x03 -> {
+                                val dLen = inp.read()
+                                val dom = ByteArray(dLen).also { inp.read(it) }
+                                String(dom, Charsets.UTF_8)
+                            }
+                            else -> ""
+                        }
+                        val pHi = inp.read()
+                        val pLo = inp.read()
+                        val dstPort = ((pHi and 0xFF) shl 8) or (pLo and 0xFF)
+                        synchronized(requestedHosts) {
+                            requestedHosts.add(host)
+                            requestedPorts.add(dstPort)
+                        }
+
+                        out.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0))
+                        out.flush()
+                    }
+                } catch (_: Exception) {
+                    if (mockSocks.isClosed) break
+                }
+            }
+        }
+
+        try {
+            val result = EntryGatewayProber.waitUntilReady(
+                endpoint = EntryGatewayProber.SocksEndpoint("127.0.0.1", mockSocks.localPort, "entry-u", "entry-p"),
+                totalTimeoutMs = 3_000L,
+                perAttemptTimeoutMs = 1_000,
+                retryDelayMs = 50L,
+                isProcessAlive = { true },
+                nextHop = EntryGatewayProber.NextHopTarget("hop2.example.org", 8443, isUdpProtocol = false)
+            )
+            assertTrue("Expected SOCKS5 CONNECT readiness, got: ${result.detail}", result.ready)
+            assertTrue("Expected RFC 1929 SOCKS5 auth to be used", sawAuth)
+            assertTrue("Expected ATYP=0x03 target host hop2.example.org, got $requestedHosts", requestedHosts.contains("hop2.example.org"))
+            assertTrue("Expected target port 8443 (never port 80), got $requestedPorts", requestedPorts.contains(8443) && !requestedPorts.contains(80))
+        } finally {
+            mockSocks.close()
+            future.cancel(true)
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `waitUntilReady uses fallback TCP endpoints when nextHop is UDP protocol`() {
+        assertTrue(EntryGatewayProber.NextHopTarget.isUdpProtocolType("HYSTERIA2"))
+        assertTrue(EntryGatewayProber.NextHopTarget.isUdpProtocolType("WireGuard"))
+        assertFalse(EntryGatewayProber.NextHopTarget.isUdpProtocolType("VLESS"))
+
+        val requestedTargets = mutableListOf<String>()
+        val mockSocks = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val executor = Executors.newSingleThreadExecutor()
+        val future = executor.submit {
+            while (!mockSocks.isClosed) {
+                try {
+                    mockSocks.accept().use { client ->
+                        val inp = client.getInputStream()
+                        val out = client.getOutputStream()
+                        val ver = inp.read()
+                        val n = inp.read()
+                        if (ver != 0x05 || n <= 0) return@use
+                        inp.read(ByteArray(n))
+                        out.write(byteArrayOf(0x05, 0x00))
+                        out.flush()
+
+                        val hdr = ByteArray(4)
+                        inp.read(hdr)
+                        val host = when (hdr[3].toInt() and 0xFF) {
+                            0x01 -> InetAddress.getByAddress(ByteArray(4).also { inp.read(it) }).hostAddress ?: ""
+                            0x03 -> String(ByteArray(inp.read()).also { inp.read(it) }, Charsets.UTF_8)
+                            else -> ""
+                        }
+                        val dstPort = ((inp.read() and 0xFF) shl 8) or (inp.read() and 0xFF)
+                        synchronized(requestedTargets) { requestedTargets.add("$host:$dstPort") }
+                        out.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0))
+                        out.flush()
+                    }
+                } catch (_: Exception) {
+                    if (mockSocks.isClosed) break
+                }
+            }
+        }
+
+        try {
+            val result = EntryGatewayProber.waitUntilReady(
+                endpoint = EntryGatewayProber.SocksEndpoint("127.0.0.1", mockSocks.localPort, null, null),
+                totalTimeoutMs = 3_000L,
+                perAttemptTimeoutMs = 1_000,
+                retryDelayMs = 50L,
+                isProcessAlive = { true },
+                nextHop = EntryGatewayProber.NextHopTarget("udp-hop2.example.org", 51820, isUdpProtocol = true),
+                udpFallbackTargets = listOf("1.1.1.1" to 443)
+            )
+            assertTrue("Expected UDP fallback probe readiness, got: ${result.detail}", result.ready)
+            assertTrue("Expected fallback target 1.1.1.1:443 instead of UDP port 51820, got $requestedTargets", requestedTargets == listOf("1.1.1.1:443"))
+        } finally {
+            mockSocks.close()
+            future.cancel(true)
+            executor.shutdownNow()
+        }
+    }
 }

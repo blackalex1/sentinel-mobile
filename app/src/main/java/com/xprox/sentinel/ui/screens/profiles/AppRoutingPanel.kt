@@ -45,7 +45,8 @@ import com.xprox.sentinel.ui.designsystem.components.SentinelTextField
 import com.xprox.sentinel.ui.designsystem.theme.SentinelTheme
 
 private fun String.toAppRouteAction(fallback: AppRouteAction): AppRouteAction {
-    return AppRouteAction.entries.firstOrNull { it.name.equals(this, ignoreCase = true) } ?: fallback
+    val parsed = AppRouteAction.entries.firstOrNull { it.name.equals(this, ignoreCase = true) }
+    return if (parsed == null || parsed == AppRouteAction.BLOCK) fallback else parsed
 }
 
 @Composable
@@ -88,7 +89,6 @@ fun AppRoutingPanel(
     val defaultAction = if (isBypassMode) AppRouteAction.PROXY else AppRouteAction.DIRECT
     val proxyCount = appActions.values.count { it == AppRouteAction.PROXY }
     val directCount = appActions.values.count { it == AppRouteAction.DIRECT }
-    val blockCount = appActions.values.count { it == AppRouteAction.BLOCK }
     val pillShape = RoundedCornerShape(shapes.buttonRadius)
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -167,9 +167,8 @@ fun AppRoutingPanel(
 
         Spacer(modifier = Modifier.height(6.dp))
         val modeLabel = if (isBypassMode) string("bypass_mode") else string("selection_mode")
-        val blockSuffix = if (blockCount > 0) " • Block: $blockCount" else ""
         Text(
-            text = "$modeLabel • Proxy: $proxyCount • Direct: $directCount$blockSuffix",
+            text = "$modeLabel • Proxy: $proxyCount • Direct: $directCount",
             fontSize = 10.sp,
             color = c.textMuted,
             fontFamily = FontFamily.Monospace,
